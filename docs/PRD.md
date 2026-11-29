@@ -86,7 +86,7 @@ UI는 한국어와 English만 지원한다. 일본어·베트남어는 두지 �
 | API | Cloudflare Workers: gateway, core-api(TS) |
 | AI | Python FastAPI, LangGraph, Playwright. Workers에서 VPS로 옮길 예정이다. |
 | DB | PostgreSQL 16 + pgvector (Neon) |
-| 인증 | 개인: Google·GitHub OAuth(PKCE, `push://auth/callback`으로 돌아온다)와 휴대폰 번호(모바일 앱과 웹 같음). Apple은 iOS 네이티브 로그인과 웹의 Apple 웹 로그인만 쓴다. Android 앱에는 Apple 버튼이 없다. iOS에서 Apple 로그인이 실패하면 "Apple 로그인에 실패했어요"와 "잠시 후 다시 시도하거나 다른 방법으로 계속해 주세요."를 보여준다. OAuth로 로그인해도 휴대폰 번호를 받고, 휴대폰 번호로 개인 계정 중복을 막는다. 번호로 가입한 사용자가 다른 기기에서 소셜로 로그인한 뒤 같은 번호를 입력하면 원래 계정에 그 소셜 로그인이 연결된다. Apple이 이메일을 가려도(릴레이 주소) 휴대폰 번호로 계정을 구분한다. 처음 가입하면 약관 동의 화면을 거친다. 개인은 이메일 가입이 없고, 이메일 인증은 회사 인증에만 쓴다. 기업: Google과 이메일·비밀번호(이메일 인증 필수, 웹만). 문자 발송 업체는 미결 |
+| 인증 | 개인: Google·GitHub OAuth(PKCE, `push://auth/callback`으로 돌아온다)와 휴대폰 번호(모바일 앱과 웹 같음). Apple은 iOS 네이티브 로그인과 웹의 Apple 웹 로그인만 쓴다. Android 앱에는 Apple 버튼이 없다. iOS에서 Apple 로그인이 실패하면 "Apple 로그인에 실패했어요"와 "잠시 후 다시 시도하거나 다른 방법으로 계속해 주세요."를 보여준다. OAuth로 로그인해도 휴대폰 번호를 받고, 휴대폰 번호로 개인 계정 중복을 막는다. 번호로 가입한 사용자가 다른 기기에서 소셜로 로그인한 뒤 같은 번호를 입력하면 원래 계정에 그 소셜 로그인이 연결된다. Apple이 이메일을 가려도(릴레이 주소) 휴대폰 번호로 계정을 구분한다. 처음 가입하면 약관 동의 화면을 거친다. 개인은 이메일 가입이 없고, 이메일 인증은 회사 인증에만 쓴다. 기업: Google과 이메일·비밀번호(이메일 인증 필수, 웹만). 기업 Google 로그인은 회사 Google Workspace 계정만 받는다. 문자 발송 업체는 미결 |
 | AI 모델 | AI는 항상 Push가 제공하는 모델로 돌린다(OpenAI 호환, OpenRouter). 모델은 요금제로 정한다([feature-spec.md](feature-spec.md) 9장). |
 | 결제 | 월 구독(USD)과 크레딧 구매. 개인 FREE·PRO·ULTRA는 앱 인앱 결제(App Store·Google Play)만. 기업 Basic·Pro·Ultra는 fo-web Stripe(카드)만 |
 
