@@ -20,3 +20,21 @@ jobs:
             if (!new RegExp(`^${categories}\\([a-z0-9-]+\\): [a-z].{0,70}$`).test(title) || title.length > 72) {
               core.setFailed('Use a scoped Conventional Commit PR title under 73 characters.');
             }
+  legal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - run: make legal-check
+  contract-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: make contract-check-selftest
+      - run: make contract-check STRICT=1
