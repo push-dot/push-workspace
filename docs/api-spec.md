@@ -726,6 +726,10 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 | `GET` · `PATCH /me/settings` | 아래 | Settings |
 | `POST /users/{userId}/follow` 🔑 · `DELETE` | – | 204. 자기 자신이면 400 |
 | `GET /me/profile` · `PATCH /me/profile` | 아래 | Profile |
+| `GET /me/company-verification` | – | `CompanyVerification \| null` `{email, emailDomain, companyName, verifiedAt, expiresAt, expired}`. 개인 계정만(기업은 403). `companyName`은 읽을 때마다 계산한다: 사업자 확인(`companies.verified_at`)을 마친 회사의 기업 회원 로그인 메일이 같은 도메인이면 그 회사 이름, 그런 회사가 없거나 둘 이상이면 null. 만료된 인증도 `expired:true`로 돌려준다 |
+| `POST /me/company-verification/email` 🔑 | `email*` | 202 `{cooldownSeconds, expiresAt}`. 6자리 코드를 메일로 보낸다(10분, 5회). 재발송 대기 60초는 연락처 메일과 따로 센다(429 `RATE_LIMITED` `retryAfterSec`). 무료 메일이면 422 `FREE_MAIL_DOMAIN`, 다른 계정이 쓰는 인증 중인 메일이면 409 `EMAIL_IN_USE` |
+| `POST /me/company-verification` 🔑 | `email*`, `code*` 6자리 | 200 CompanyVerification. 가장 최근 코드를 보낸 메일이어야 한다. 400 `EMAIL_CODE_INVALID`(`attemptsLeft`), 400 `EMAIL_CODE_EXPIRED`, 429 `RATE_LIMITED`(`TOO_MANY_ATTEMPTS`), 422 `FREE_MAIL_DOMAIN`, 409 `EMAIL_IN_USE`. 12개월 동안 유효하고 이전 인증을 바꾼다 |
+| `DELETE /me/company-verification` | – | 204. 멱등 |
 | `GET /me/bookmarks` | page | page Posting |
 | `GET /me/follows` · `GET /me/followers` | page | page Profile |
 | `GET /me/posts` | page, `sort`(`latest\|views\|comments`, 기본 `latest`) | 내가 쓴 글 |
@@ -741,7 +745,7 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 
 Settings 응답: `notifyDeadline`, `notifyOffer`, `notifyComment`, `notifyAiDone`, `notifyApplicationStage`(null이면 true), `locale`(`ko|en`), `profilePublic`, `careerStatusVisibility`(`everyone|followers|private`), `hideFromCurrentCompany`, `contactVisibility`(`accepted|followers|everyone|private`), `defaultTone`(`as_is|professional|confident|concise|technical|friendly`), `allowAiReadMyFiles`, `aiAccessMode`(`ALWAYS_ASK|AUTO|BYPASS`, null·빈 값은 `AUTO`). 잘못된 enum은 422 `VALIDATION_ERROR`, 잘못된 bool은 400 "must be a boolean"이다. `chatRetentionDays`, `defaultEffort`, `confirmBeforeEdit`는 응답에 없고 PATCH는 모르는 키를 무시한다.
 
-Profile: `{userId, displayName, avatarUrl, headline, jobCategory, tenureYears, careerStatus, openToOffers, intro, careers, skills, followerCount, followingCount, postCount, resumeSourceId, contact, updatedAt}`. 상세는 `following`, `offered`를 더한다. PATCH 필드는 `displayName`, `avatarKey`, `headline`, `jobCategory`, `tenureYears`, `careerStatus`, `openToOffers`, `intro`, `careers[{company, role, startedOn, endedOn, description}]`, `skills[]`, `resumeSourceId`(본인 source), `contact`다. 서버가 관리하는 개수 필드를 넣으면 400 "server-managed field"다. 프로필이 없으면 404다.
+Profile: `{userId, displayName, avatarUrl, headline, jobCategory, tenureYears, careerStatus, openToOffers, intro, careers, skills, followerCount, followingCount, postCount, resumeSourceId, contact, verifiedCompany, updatedAt}`. `verifiedCompany`는 `{name} | null`이다. 주인의 회사 인증이 살아 있고 회사와 연결됐을 때만 채운다(재직 인증 배지). 메일과 도메인은 내보내지 않는다. "회사 숨기기"는 주인의 인증 도메인(없으면 가입 메일 도메인)과 보는 사람의 도메인(개인은 인증 도메인, 기업은 가입 메일 도메인)을 비교한다. 상세는 `following`, `offered`를 더한다. PATCH 필드는 `displayName`, `avatarKey`, `headline`, `jobCategory`, `tenureYears`, `careerStatus`, `openToOffers`, `intro`, `careers[{company, role, startedOn, endedOn, description}]`, `skills[]`, `resumeSourceId`(본인 source), `contact`다. 서버가 관리하는 개수 필드를 넣으면 400 "server-managed field"다. 프로필이 없으면 404다.
 
 별도 `/offers` 리소스는 없다.
 
@@ -815,6 +819,7 @@ Profile: `{userId, displayName, avatarUrl, headline, jobCategory, tenureYears, c
 | `0062_open_postings_index.sql` | 열린 공고만 담는 부분 인덱스. `GET /postings`의 총계와 facets, `GET /search/trending`이 쓴다 |
 | `0063_calendar_posting_deadline.sql` | `calendar_events.posting_id`와 (사용자, 공고) 부분 유일 인덱스. 북마크·지원이 마감 일정을 넣는 근거다 |
 | `0064_calendar_deadline_backfill.sql` | 기존 북마크·지원의 마감 일정을 멱등하게 채운다. 2026-11-17에 staging에만 적용했다 |
+| `0083_personal_company_verification.sql` | `contact_email_codes.purpose`(`CONTACT\|COMPANY`, 기본 `CONTACT`)와 `(user_id, purpose, sent_at)` 인덱스, `personal_company_verifications(user_id PK, email UNIQUE, email_domain, verified_at, expires_at)`. 회사 id는 저장하지 않는다. 코드 배포 전에 직접 적용해야 한다 |
 
 적용 메모(2026-11-11): `0053`–`0064`은 develop에 머지됐을 뿐 어느 환경에도 적용했다고 적지 않는다. 적용은 `Migrate database` 워크플로를 소유자가 돌릴 때다. `0047`–`0052`는 staging에 적용됐고 prod에는 아직 없다는 운영 메모가 있다. 이 저장소와 GitHub PR 본문만으로는 Neon 적용 로그를 확인하지 못했다(#269 머지 시점 본문은 staging·prod 모두 미적용). 적용 완료를 배포 절차처럼 단정하지 않는다.
 
@@ -825,6 +830,5 @@ Profile: `{userId, displayName, avatarUrl, headline, jobCategory, tenureYears, c
 - "이번 주 많이 본 공고" 경로가 없다. `sort=popular`는 전체 기간 조회수다.
 - 서류 보관은 `POST /documents/{id}/restore`, 내 링크는 `POST /me/links/{id}/restore`로 되돌린다. 경력 근거(source) 삭제는 되돌리는 경로가 없고, 근거가 참조하면 409다.
 - 별도 `/offers` 리소스는 없다. 허브 제안은 4.3이다.
-- 재직 회사 이메일 인증 API가 없다.
 - 요금제를 내리는 전용 경로가 없다. 포털은 사용자 Stripe 고객 id만 연다.
 - `GET /billing`에 `usagePercent` 필드는 없다. 퍼센트는 `spentMicroCredits / monthlyMicroCredits`이고, 다시 채움은 UTC 월 지급이며 날짜는 `creditsRefillAt`이다.
