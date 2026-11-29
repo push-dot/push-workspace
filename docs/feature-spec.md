@@ -65,6 +65,7 @@
   - 휴대폰 번호가 개인 계정을 구분한다. 한 번호로 개인 계정을 하나만 만든다. 같은 번호로 Google · Apple · GitHub · 휴대폰 번호 중 어느 방법으로 로그인해도 같은 계정이다.
   - 문자 발송 업체는 미결이다. 발송은 `POST /auth/phone/send`, 확인은 `POST /auth/phone/verify`이다.
 - 기업 이메일은 계정 하나에만 쓴다. 이미 쓰인 이메일이면 "이 이메일은 기업 계정으로 가입되어 있어요"를 보여준다. 개인 계정은 이메일이 없어서 이 안내를 쓰지 않는다.
+- 기업 계정 이메일은 회사 메일만 받는다. 회사 도메인을 기업 계정 이메일에서 가져오기 때문이다. 무료 메일(gmail.com, googlemail.com, naver.com, daum.net, hanmail.net, kakao.com, outlook.com, hotmail.com, icloud.com, yahoo.com)로는 기업 이메일 가입도, 담당자 초대도 할 수 없다. 서버는 `POST /auth/email/signup`과 `POST /companies/me/invites`에서 422 `FREE_MAIL_DOMAIN`(`details.field` `email`)을 돌려주고, 가입 행이나 메일을 만들지 않는다. fo-web은 같은 목록으로 먼저 확인하고 이메일 칸 아래에 가입은 "회사 메일로만 가입할 수 있어요.", 초대는 "회사 메일로만 초대할 수 있어요."를 보여준다.
 - 기업 이메일 가입은 인증 메일 링크를 눌러야 계정이 생긴다. 기업 Google 로그인은 제공사가 인증한 이메일만 받는다. 또 회사 Google Workspace 계정만 받는다. Google이 알려준 Workspace 도메인(`hd`)이 있고 이메일 도메인이 그와 같으며 무료 메일(gmail.com 등)이 아니어야 한다. 개인 Google 계정이면 로그인하지 않고 기업 로그인 화면에 "Google 로그인에 실패했어요"와 "기업 계정은 회사 Google Workspace 계정으로만 로그인할 수 있어요."를 보여준다.
 - fo-web 로그인 화면에는 "계정 찾기"가 있다. 기업 이메일 계정은 여기서 메일로 비밀번호를 재설정한다. 계정 찾기의 화면 구성은 미결이다. fo-mobile에는 이메일 로그인이 없으므로 계정 찾기도 없다.
 - 약관 동의 `[개인]`: 처음 가입할 때 휴대폰 번호 인증 다음에 "가입 · 약관 동의" 화면을 거친다. 휴대폰 번호 화면에는 동의 체크박스가 없다.
