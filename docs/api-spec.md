@@ -59,7 +59,7 @@
 ### 2.2 인증
 
 - 형식은 `Authorization: Bearer <accessToken>`이다. access token은 900초, refresh token은 30일이다.
-- OAuth state는 10분, exchange code는 60초, 이메일 인증 링크는 24시간, 비밀번호 재설정 링크는 1시간이다.
+- OAuth state는 10분, exchange code는 60초, 기업 가입 메일 코드는 10분(다시 받기 대기 60초, 5회), 가입 토큰은 24시간, 비밀번호 재설정 링크는 1시간이다. 기업 가입은 링크 대신 6자리 코드를 쓴다. 이미 보낸 가입 링크는 24시간 동안 `POST /auth/email/verify`로 계속 쓴다.
 - 휴대폰 인증번호 기본 수명은 180초, 다시 보내기 대기 168초, 틀린 입력은 5회까지다.
 - 가입 대기 토큰(`pendingToken`)은 900초다.
 - `APP_ENV=development`일 때 `DEV_AUTH_TOKEN`과 같은 bearer를 개발용으로 받는다.
@@ -71,7 +71,7 @@
 - `GET /auth/{google|github}/callback`. Apple의 GET callback은 400 `VALIDATION_ERROR` "apple callback is POST form_post"
 - `POST /auth/apple/callback`, `POST /auth/apple/native`
 - `POST /auth/exchange`, `POST /auth/refresh`, `POST /auth/logout`
-- `POST /auth/email/signup|verify|login|password-reset|password-reset/confirm`
+- `POST /auth/email/signup|signup/code|signup/business|signup/phone/send|signup/phone|verify|login|password-reset|password-reset/confirm`
 - `POST /auth/phone/send`, `POST /auth/phone/verify`. OpenAPI는 send를 인증 필요로 표시하지만 핸들러는 공개다. bearer가 있으면 개인 계정만 받는다. 기업 bearer는 403 "phone auth is for personal accounts"
 - `POST /billing/webhook`, `POST /billing/webhook/app-store`, `POST /billing/webhook/google-play`
 - `GET /companies/invites/{token}`
@@ -177,8 +177,12 @@
 | `POST /auth/apple/callback` | form `code*`, `state*`, `user`(JSON, 선택) | 302 또는 Session 교환용 code. Apple 웹 로그인 |
 | `POST /auth/apple/native` | `identityToken*`, `nonce*`. audience는 `APPLE_BUNDLE_ID`. 계정은 `PERSONAL`로 고정 | 새 개인 계정이면 `{pendingToken, expiresIn:900}`. 아니면 Session |
 | `POST /auth/exchange` | `code*`, `codeVerifier*` | Session. 제공사 이메일이 인증되지 않았으면 400 `EMAIL_NOT_VERIFIED`(GitHub은 `verified`인 기본 이메일만). 이메일이 다른 계정 종류로 이미 있으면 409 `EMAIL_TAKEN`(`details.accountType`) |
-| `POST /auth/email/signup` | `email*`, `password*`(8–128), `accountType*`(`EMPLOYER`만. `PERSONAL`은 400), `displayName*`(1–80) | 202 `{accepted:true}`. 인증 메일을 보낸다. `consentReference`는 읽지 않고 `consent_reference=false`로 넣는다. 이메일이 이미 있으면 409 `EMAIL_TAKEN` |
-| `POST /auth/email/verify` | `token*` | Session. 이때 계정이 생긴다 |
+| `POST /auth/email/signup` | `email*`, `accountType*`(`EMPLOYER`만. `PERSONAL`은 400), `displayName*`(1–80), `agreeTerms*`(true). 비밀번호는 받지 않는다 | 202 `{cooldownSeconds:60, expiresAt}`. 가입 대기 행을 만들고 "[Push] 이메일 인증 코드" 메일로 6자리 코드를 보낸다(10분, 5회). 같은 본문으로 다시 보내면 재발송이고 이전 코드는 닫힌다. 60초 안이면 429 `RATE_LIMITED`(`retryAfterSec` 남은 초). 무료 메일은 422 `FREE_MAIL_DOMAIN`, 이메일이 이미 있으면 409 `EMAIL_TAKEN`(`details.accountType`) |
+| `POST /auth/email/signup/code` | `email*`, `code*` 6자리 | 200 `{token}`(가입 토큰). 코드가 틀리면 400 `EMAIL_CODE_INVALID`(`attemptsLeft`), 만료 400 `EMAIL_CODE_EXPIRED`, 5회 초과 429 `RATE_LIMITED`(`reason` `TOO_MANY_ATTEMPTS`) |
+| `POST /auth/email/signup/business` | `token*`, `bNo*`, `startDt*`, `pNm*`, `bNm*`, `legalName` | 200 `{bNo, name, legalName}`. `POST /companies/verify`와 같은 국세청 확인과 오류(422 `BUSINESS_NOT_VERIFIED`, 503 `NOT_CONFIGURED`, 502 `PROVIDER_ERROR`). 이미 회사가 있는 사업자번호는 409 `COMPANY_EXISTS` |
+| `POST /auth/email/signup/phone/send` | `token*`, `phone*` E.164 | 202 `{cooldownSeconds, expiresAt}`. 대표자 휴대폰으로 인증번호를 보낸다. 대기·오류는 `POST /auth/phone/send`와 같다(SMS 설정이 없으면 503 `NOT_CONFIGURED`). 사업자 확인 전이면 409 `SIGNUP_STEP_REQUIRED`(`step` `BUSINESS`) |
+| `POST /auth/email/signup/phone` | `token*`, `phone*`, `code*` | 200 `{phone}`. 보낸 번호만 받는다. 오류는 `POST /auth/phone/verify`의 코드 오류와 같다 |
+| `POST /auth/email/verify` | `token*`, `password*`(8–128) | Session. 가입 토큰이면 앞 단계를 모두 마쳐야 하고(아니면 409 `SIGNUP_STEP_REQUIRED`, `step`), 기업 사용자(확인한 휴대폰 포함), 사업자 확인된 회사, 그 회사의 ADMIN 멤버를 한 번에 만든다. 이미 보낸 예전 링크 토큰이면 기업 계정만 만들고 사업자 인증은 로그인 뒤 `POST /companies/verify`로 한다. 만료는 410 `TOKEN_EXPIRED`(`details.email`) |
 | `POST /auth/email/login` | `email*`, `password*` | Session. 인증 전이면 403 `EMAIL_NOT_VERIFIED`, 틀리면 401 `INVALID_CREDENTIALS` |
 | `POST /auth/email/password-reset` | `email*` | 202. 이메일 존재 여부를 드러내지 않는다 |
 | `POST /auth/email/password-reset/confirm` | `token*`, `password*` | 204. 그 사용자의 refresh token을 모두 폐기한다 |
@@ -186,7 +190,6 @@
 | `POST /auth/phone/verify` | `phone*`, `code*` 6자리, `pendingToken`(소셜 연결일 때) | 200 Session과 `created`. 연결이면 `linked:true`와 `provider`. 코드가 틀리면 400 `PHONE_CODE_INVALID`. 만료는 해시보다 먼저 보고 400 `PHONE_CODE_EXPIRED`. 5회를 넘으면 429 `RATE_LIMITED`. 다른 계정에 연결된 번호는 409 `PHONE_TAKEN` "this login is already linked to another account". 이미 소셜 계정이 있는 번호는 그 계정으로 로그인하고(`created:false`) 아무것도 연결하지 않는다. 전화번호만으로 가입한 계정이면 대기 중인 소셜이 그 계정에 연결된다(`linked:true`) |
 | `POST /auth/refresh` | `refreshToken*` | Session. refresh token을 새로 바꾼다. 폐기된 토큰을 다시 쓰면 그 사용자의 토큰을 전부 폐기한다 |
 | `POST /auth/logout` | `refreshToken*` | 204 |
-| `POST /auth/email/verify/resend` | `{email}` | 항상 204. 메일 버킷은 주소당 분당 3통이고 가입·비밀번호 재설정과 공유한다. 넘치면 429 `RATE_LIMITED`, `retryAfterSec` 60. 주소가 없어도 204(#267) |
 | `DELETE /me` 🔑 | – | 204. 기업 관리자에게 다른 멤버가 있으면 409 `ADMIN_TRANSFER_REQUIRED` "transfer admin before deleting the account". 관리자뿐이면 `companies.deletion_requested_at`을 찍고, 회사 Stripe 고객이 사용자와 다르면 그 구독을 해지한다. 해지 실패는 502 `PROVIDER_ERROR` "stripe subscription cancel failed"이고 시각을 되돌린다. 성공하면 `users.deletion_requested_at`을 찍고 토큰을 폐기한다. 다시 로그인하면 그 시각을 지운다. 30일이 지나면 삭제 작업이 사용자 행을 지운다. 유예 중에는 허브 프로필과 소셜 글이 목록·상세에서 빠진다. 개인 구독은 인앱 결제라 서버가 해지하지 않는다 |
 | `GET /auth/me` | – | `{id, displayName, locale, createdAt, accountType, companyId, companyRole, email, provider, plan}`. plan은 `FREE\|PRO\|ULTRA`. phone과 구독 상태는 없다 |
 
