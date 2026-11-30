@@ -140,14 +140,14 @@
   - status: `QUEUED | RUNNING | NEEDS_INPUT | SUCCEEDED | FAILED | CANCELLED`
 - `AiOptions`: `{provider*, model*, effort, ultraResume, webSearch, models}`
   - provider: `OPENAI | OPENROUTER | CLAUDE | GEMINI | GROK`. 이것은 모델 계열 이름이다. 호출은 OpenRouter로 간다(3.14).
-  - effort: `LOW | MEDIUM | HIGH | MAX`. 요청에 넣어도 요금제가 다시 정한다(3.14).
+  - effort: `LOW | MEDIUM | HIGH | MAX`. 요청에 넣어도 플랜이 다시 정한다(3.14).
 - `Session`: `{accessToken, refreshToken, expiresIn: 900, user}`. user는 `{id, displayName, locale, accountType, companyId, companyRole}`이다.
 
 ### 2.7 크레딧
 
-화면에는 크레딧 숫자를 보여주지 않는다. 모바일이 월 한도를 알아차리는 신호는 보내기와 카드 답에서 오는 402 `INSUFFICIENT_CREDITS`다(enqueue에서 막는다). 앱은 이 신호로 채팅 머리의 한도 배너를 띄운다. 다시 채워지는 날은 `GET /billing`의 `creditsRefillAt`(다음 UTC 월의 첫 순간)이고, ULTRA가 아닌 요금제는 플랜 업그레이드, ULTRA는 크레딧 구매로 이어지며 충전하면 막힘이 풀린다. 원장과 `costMicroCredits` 같은 내부 이름은 그대로 둔다. 표시 단위 1크레딧은 6000 마이크로크레딧이다.
+화면에는 크레딧 숫자를 보여주지 않는다. 모바일이 월 한도를 알아차리는 신호는 보내기와 카드 답에서 오는 402 `INSUFFICIENT_CREDITS`다(enqueue에서 막는다). 앱은 이 신호로 채팅 머리의 한도 배너를 띄운다. 다시 채워지는 날은 `GET /billing`의 `creditsRefillAt`(다음 UTC 월의 첫 순간)이고, ULTRA가 아닌 플랜은 플랜 업그레이드, ULTRA는 크레딧 구매로 이어지며 충전하면 막힘이 풀린다. 원장과 `costMicroCredits` 같은 내부 이름은 그대로 둔다. 표시 단위 1크레딧은 6000 마이크로크레딧이다.
 
-| 대상 | 요금제 | 월 마이크로크레딧 | 표시 크레딧 |
+| 대상 | 플랜 | 월 마이크로크레딧 | 표시 크레딧 |
 |---|---|---|---|
 | 개인 | FREE | 1,800,000 | 300 |
 | 개인 | PRO | 27,000,000 | 4,500 |
@@ -157,7 +157,7 @@
 | 기업 | ULTRA | 180,000,000 | 30,000 |
 
 - 월 지급은 결제 조회 때 `monthly:YYYY-MM` 참조로 넣고, 원장 type은 `PURCHASE`다. 기준은 UTC 월이다.
-- core가 넣는 원장 type은 `PURCHASE`뿐이다. ai의 `LEDGER_REFUND`는 정의만 있고 쓰지 않는다. 스토어 `REFUND|EXPIRED|REVOKE`는 요금제를 바꾸고 원장 type을 만들지 않는다.
+- core가 넣는 원장 type은 `PURCHASE`뿐이다. ai의 `LEDGER_REFUND`는 정의만 있고 쓰지 않는다. 스토어 `REFUND|EXPIRED|REVOKE`는 플랜을 바꾸고 원장 type을 만들지 않는다.
 - 인앱 크레딧 상품 기본량은 300크레딧(`IAP_TOPUP_CREDITS`, 비어 있으면 300)이다.
 
 ## 3. 엔드포인트
@@ -229,8 +229,8 @@
 - `text*` 1–20000
 - `accessMode`: `ALWAYS_ASK|AUTO|BYPASS|SUGGEST|CONFIRM_ACTIONS`. `SUGGEST`는 `AUTO`, `CONFIRM_ACTIONS`는 `ALWAYS_ASK`. 생략하면 저장한 `aiAccessMode`, 없으면 `AUTO`
 - `context`: `documentId`, `versionId`, `evidenceIds[]`(UUID). 생략하면 `{}`
-- `ai`: 있으면 `provider`와 `model`이 필수. 계열은 2.6. `effort`는 저장했다가 요금제 값으로 덮는다. `ultraResume`은 ULTRA가 아니면 403 `FEATURE_DISABLED`
-- `intent`: `posting|review|interview|general|match_posting|fit|gaps|experience|boost|find_postings|deadline_postings|applications|calendar|hub_profile|offer_reply|coffee_chat|career_post`. 개인 전용 intent를 기업 대화에 쓰면 400. `interview`는 기업 요금제 잠금(`assertPlanAllows`)
+- `ai`: 있으면 `provider`와 `model`이 필수. 계열은 2.6. `effort`는 저장했다가 플랜 값으로 덮는다. `ultraResume`은 ULTRA가 아니면 403 `FEATURE_DISABLED`
+- `intent`: `posting|review|interview|general|match_posting|fit|gaps|experience|boost|find_postings|deadline_postings|applications|calendar|hub_profile|offer_reply|coffee_chat|career_post`. 개인 전용 intent를 기업 대화에 쓰면 400. `interview`는 기업 플랜 잠금(`assertPlanAllows`)
 - `applicationId`
 
 개인 대화(`company_id`가 null)의 생성과 메시지는 `requireAgentConsent`를 탄다. 동의 행이 없거나 `reference_data`가 false이거나 설정의 `allowAiReadMyFiles`가 꺼져 있으면 403 `CONSENT_REQUIRED`다(동의 게이트). 봇 만들기, 봇 보내기, 봇 카드 답도 같은 검사를 받는다. 동의나 읽기 스위치를 끈 뒤에 이미 큐에 들어간 작업은 ai가 실행 전에 같은 검사로 `CONSENT_REQUIRED`로 끝낸다. "내 자료 읽기 꺼짐" 안내 줄과 도구별 접근 검사는 없다.
@@ -518,7 +518,7 @@ Google은 core, `GET /integrations/job-sites`는 gateway다.
 | `POST /ai/generate` 🔑 | ai | `prompt*`, `applicationId*`, `ai*`, `evidenceIds[]` | 202 `AI_GENERATE` |
 | `GET /ai/jobs/{id}` | core | – | 작업 한 건 |
 
-모델 호출은 OpenRouter다. 키는 `OPENROUTER_API_KEY`이고 기본 주소는 `https://openrouter.ai/api/v1`이다. `OPENAI_API_KEY`는 쓰지 않는다. 카탈로그와 사용량 행의 `provider: OPENAI`는 계열 이름이고, 요청은 OpenRouter로 간다. 계열 enum은 `OPENAI|OPENROUTER|CLAUDE|GEMINI|GROK`다. 클라이언트가 보낸 provider와 model은 저장했다가 요금제 레버가 무시한다. 사용량 행의 provider 문자열은 `OPENAI`로 남는다.
+모델 호출은 OpenRouter다. 키는 `OPENROUTER_API_KEY`이고 기본 주소는 `https://openrouter.ai/api/v1`이다. `OPENAI_API_KEY`는 쓰지 않는다. 카탈로그와 사용량 행의 `provider: OPENAI`는 계열 이름이고, 요청은 OpenRouter로 간다. 계열 enum은 `OPENAI|OPENROUTER|CLAUDE|GEMINI|GROK`다. 클라이언트가 보낸 provider와 model은 저장했다가 플랜 레버가 무시한다. 사용량 행의 provider 문자열은 `OPENAI`로 남는다.
 
 예외. 모델 id가 `opencode-go/`로 시작하면 `OPENCODE_GO_API_KEY`와 `https://opencode.ai/zen/go/v1`을 쓴다. 그 키가 없으면 "OpenCode Go is not configured"다. 임베딩은 `EMBEDDING_API_KEY`가 있으면 그 키, 없으면 `OPENROUTER_API_KEY`다.
 
@@ -529,9 +529,9 @@ Google은 core, `GET /integrations/job-sites`는 gateway다.
 - 요청에 `ai`가 없고 키도 없으면 기본 모델을 고르지 못해 StubModel로 돈다. 이 경로는 `NOT_CONFIGURED`를 내지 않는다.
 - SDK `ChatOpenAI`는 timeout 60초, `max_retries=1`이다. provider 오류는 큐 재시도 없이 작업을 실패시킨다.
 
-요금제 레버. 클라이언트 `effort`는 아래 값으로 덮인다. 무료 DeepSeek은 OpenRouter `provider.order` `Together,Fireworks,Novita`, `provider.ignore` `DeepSeek`이다(`OPENROUTER_DEEPSEEK_PROVIDERS`).
+플랜 레버. 클라이언트 `effort`는 아래 값으로 덮인다. 무료 DeepSeek은 OpenRouter `provider.order` `Together,Fireworks,Novita`, `provider.ignore` `DeepSeek`이다(`OPENROUTER_DEEPSEEK_PROVIDERS`).
 
-| 대상 | 요금제 | 모델 | effort | 참고 범위 | 월 마이크로 |
+| 대상 | 플랜 | 모델 | effort | 참고 범위 | 월 마이크로 |
 |---|---|---|---|---|---|
 | 개인 | FREE | `deepseek/deepseek-v4.1-flash` | LOW | basic | 1,800,000 |
 | 개인 | PRO | `anthropic/claude-sonnet-5-5` | MEDIUM | extended | 27,000,000 |
@@ -540,7 +540,7 @@ Google은 core, `GET /integrations/job-sites`는 gateway다.
 | 기업 | PRO | `anthropic/claude-opus-5-5` | HIGH | full | 90,000,000 |
 | 기업 | ULTRA | `anthropic/claude-fable-5-1` | MAX | full | 180,000,000 |
 
-`allowChat`은 요청에 `ai`가 있을 때만 돈다. 한도는 `users.plan`을 개인 표(FREE 1,800,000 / PRO 27,000,000 / ULTRA 108,000,000)에 맞춘다. 표에 없는 plan은 0이라 바로 403 `FEATURE_DISABLED`다. `ai`가 없으면 이 한도 검사를 건너뛴다. 회사 정보 검색은 `web_search=True`(OpenRouter `:online`)다. 기업 대화는 요청에서 모델을 고르지 않고 회사 요금제로 정한다. 면접 준비는 Pro부터, 기업 PDF 첨부는 Ultra다. 잠기면 403 `PLAN_REQUIRED`(`details.requiredPlan`).
+`allowChat`은 요청에 `ai`가 있을 때만 돈다. 한도는 `users.plan`을 개인 표(FREE 1,800,000 / PRO 27,000,000 / ULTRA 108,000,000)에 맞춘다. 표에 없는 plan은 0이라 바로 403 `FEATURE_DISABLED`다. `ai`가 없으면 이 한도 검사를 건너뛴다. 회사 정보 검색은 `web_search=True`(OpenRouter `:online`)다. 기업 대화는 요청에서 모델을 고르지 않고 회사 플랜으로 정한다. 면접 준비는 Pro부터, 기업 PDF 첨부는 Ultra다. 잠기면 403 `PLAN_REQUIRED`(`details.requiredPlan`).
 
 ### 3.15 billing (core)
 
@@ -552,7 +552,7 @@ Google은 core, `GET /integrations/job-sites`는 gateway다.
 | `POST /billing/checkout` 🔑 | `planId*` 기업 `BASIC\|PRO\|ULTRA`만. interval 없음 | 200 `{url, expiresAt}`. 기업 관리자만. 개인과 비관리자는 403. 다른 planId는 400 `details.field=planId`. Stripe `mode=subscription`, quantity 1, 가격 `STRIPE_PRICE_EMPLOYER_*`. 코드는 recurring interval을 넣지 않는다. 크레딧 주기는 UTC 월이다. OpenAPI enum에는 개인 `PRO\|ULTRA`가 남아 있지만 핸들러는 거절한다 |
 | `POST /billing/topup` 🔑 | `amount*` 정수 1–100000 | 200 `{url}`만. 기업 관리자만. 개인은 403. `amount`는 `STRIPE_PRICE_TOPUP` 수량. 메타 `amountMicroCredits = amount * 6000`, audience `EMPLOYER`. `mode=payment`. 크레딧은 Stripe webhook이 회사 원장에 넣는다 |
 | `POST /billing/iap/verify` 🔑 | `platform*`(`APP_STORE\|GOOGLE_PLAY`), `productId*`. Apple은 `signedTransaction`, Google은 `purchaseToken` | 200 `{plan, periodEndsAt}`. 사용자는 가리지 않고 `users`에 쓴다. 구독 상품은 plan, `subscription_status=ACTIVE`, `period_ends_at`, 원장 `PURCHASE`(개인 월 지급량). 소모 상품은 plan을 바꾸지 않고 `iapTopupMicro`(기본 300크레딧)를 더한다. 구독이 `ACTIVE`이고 `stripeCustomerId`가 있으며 상품이 topup이 아니면, 스토어 확인 전에 409 `ALREADY_SUBSCRIBED`. 같은 거래·같은 사용자는 멱등. 다른 계정이면 409 `CONFLICT` "purchase belongs to another account". 만료면 400 "purchase is not valid" |
-| `POST /billing/portal` 🔑 | – | 200 `{url}`. `users.stripe_customer_id`가 있는 사용자. 없으면 409 `INVALID_TRANSITION` "no billing account". 회사 row의 고객 id는 보지 않는다. 관리자 검사가 없다. 돌아오는 주소는 `STRIPE_PORTAL_RETURN_URL`. 요금제를 내리는 전용 경로는 없다 |
+| `POST /billing/portal` 🔑 | – | 200 `{url}`. `users.stripe_customer_id`가 있는 사용자. 없으면 409 `INVALID_TRANSITION` "no billing account". 회사 row의 고객 id는 보지 않는다. 관리자 검사가 없다. 돌아오는 주소는 `STRIPE_PORTAL_RETURN_URL`. 플랜을 내리는 전용 경로는 없다 |
 | `GET /billing/ledger` | page, limit 1–100 기본 50 | 개인 원장 또는 회사 원장. 기업인데 회사가 없으면 404. 항목 `{id, type, amountMicroCredits, balanceAfter, referenceId, createdAt}` |
 | `POST /billing/webhook` | 공개. `Stripe-Signature`, 허용 오차 300초, HMAC SHA-256 `v1` | `{received:true}`. `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `customer.subscription.updated`, `customer.subscription.deleted`. `stripe_events`로 중복을 막는다. 서명이 나쁘면 400, 비밀이 없으면 503 |
 | `POST /billing/webhook/app-store` | 공개. raw JWS 또는 `{signedPayload}` | 200 |
@@ -632,7 +632,7 @@ Google은 core, `GET /integrations/job-sites`는 gateway다.
 
 `Bot`: `id`, `kind`(`push`\|`company`), `displayName`(Push Bot 또는 회사 이름), `companyName`(Push Bot은 빈 문자열), `color`(11가지 이름. Push Bot은 null), `postingId`(만든 공고. 공고가 사라지면 null), `notificationsMuted`, `revision`, `createdAt`, `lastActivityAt`, `lastMessage`(`{preview, at, fromBot}`. `preview`는 최대 140자), `unread`, `activity`, `outcome`. `outcome`은 `{kind: expired\|failed, at}`이거나 null이다. 아무것도 돌지 않고 열린 카드도 없을 때만 있고, 가장 새 카드가 답 없이 만료됐으면 `expired`, 가장 새 채팅 작업이 실패했으면 `failed`다. 새 메시지, 카드, 작업이 오면 지워진다. `activity`는 아무것도 돌지 않고 열린 카드도 없으면 null이고, 아니면 `{phase: queued\|thinking\|working\|waiting, since, ...}`다. `queued`는 `ahead`, `thinking`과 `working`은 `label`, `waiting`은 `for`(`answer\|confirm`), `cardId`, `cardTitle`, `expiresAt`을 더한다. 서버는 마스코트 상태를 이름 붙이지 않는다. `activity`와 `unread`는 사실이고, 다섯 상태와 우선순위는 앱의 규칙이다. S12가 끝날 때까지 `companyId`(항상 null), `avatarKey`, `mascotKey`, `postingUrl`, `updatedAt`, `lastMessagePreview`, `status`가 옛 앱을 위해 남아 있으며 새 코드는 읽지 않는다.
 
-Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외): FREE 3, PRO 20, ULTRA 무제한(`max: null`). 알 수 없는 요금제는 FREE 3이다. FREE·PRO 생성은 트랜잭션 안에서 `lock_timeout` 3초, 사용자 행 `FOR NO KEY UPDATE` 뒤에 센다. 락 타임아웃(55P03)은 429 `RATE_LIMITED`(`retryAfterSec` 1)다.
+Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외): FREE 3, PRO 20, ULTRA 무제한(`max: null`). 알 수 없는 플랜은 FREE 3이다. FREE·PRO 생성은 트랜잭션 안에서 `lock_timeout` 3초, 사용자 행 `FOR NO KEY UPDATE` 뒤에 센다. 락 타임아웃(55P03)은 429 `RATE_LIMITED`(`retryAfterSec` 1)다.
 
 한 회사에 봇은 하나(`bots.company_key = lower(btrim(company_name))`, 사용자별 유일 인덱스)이고 한 봇에 대화는 하나(`conversations_bot_thread_uidx`)다. 봇은 항상 공고에서 만든다. 공고가 없는 회사 이름으로는 만들지 않는다. 봇이 생기기 전의 대화는 옮기거나 합치거나 지우지 않는다. 웹을 위해 대화 API에 그대로 남는다.
 
@@ -883,5 +883,5 @@ Profile: `{userId, displayName, avatarUrl, headline, jobCategory, tenureYears, c
 - "이번 주 많이 본 공고" 경로가 없다. `sort=popular`는 전체 기간 조회수다.
 - 서류 보관은 `POST /documents/{id}/restore`, 내 링크는 `POST /me/links/{id}/restore`로 되돌린다. 경력 근거(source) 삭제는 되돌리는 경로가 없고, 근거가 참조하면 409다.
 - 별도 `/offers` 리소스는 없다. 허브 제안은 4.3이다.
-- 요금제를 내리는 전용 경로가 없다. 포털은 사용자 Stripe 고객 id만 연다.
+- 플랜을 내리는 전용 경로가 없다. 포털은 사용자 Stripe 고객 id만 연다.
 - `GET /billing`에 `usagePercent` 필드는 없다. 퍼센트는 `spentMicroCredits / monthlyMicroCredits`이고, 다시 채움은 UTC 월 지급이며 날짜는 `creditsRefillAt`이다.
