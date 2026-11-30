@@ -4,6 +4,7 @@
 - 작성일: 2026-11-17
 - 개정 메모: 2026-11-17. 2026-11-11 이후 push-be 변경(프로필 PDF, 저장한 글과 정렬, Bot별 사용량, 공고 없는 서류, 마감 일정, 동의 게이트, 승인 카드 무기한, 소셜 계정 전화 로그인)을 push-be `299677a` 기준으로 반영했다
 - 개정 메모: 2026-11-23. 봇 카드 이벤트 여덟 가지를 `a2ui` 프레임으로 바꾼 변경(A2UI 서피스, `A2UI-Version` 헤더)을 push-be `feat/a2ui-surfaces` 기준으로 반영했다(3.3, 3.17)
+- 개정 메모: 2026-11-30. 코드가 처리하지만 이 문서에 없던 경로(봇 예약·사이트 허용, 서류 공유, 기억, 연락처, 차단, 제안 보관·신고, 프로필 변경 되돌리기, 마이 추천 목록, `GET /skills` 등)를 push-be `develop` `e327cff` 기준으로 채웠다
 - 기준: push-be `develop` `f2ce453`, push-fe `develop` `38a04e70`. 코드가 OpenAPI(`packages/contracts/openapi.json`)와 다르면 코드를 따른다.
 - 이전 버전: `docs/api.md` (커밋 `72fe539`에서 삭제)
 - 관련 문서: [PRD.md](PRD.md), [feature-spec.md](feature-spec.md)
@@ -67,18 +68,20 @@
 
 공개 경로. 토큰 없이 호출한다.
 
-- `GET /auth/{google|github|apple}/start`
-- `GET /auth/{google|github}/callback`. Apple의 GET callback은 400 `VALIDATION_ERROR` "apple callback is POST form_post"
+- `GET /auth/{provider}/start`(`google|github|apple`)
+- `GET /auth/{provider}/callback`(`google|github`). Apple의 GET callback은 400 `VALIDATION_ERROR` "apple callback is POST form_post"
 - `POST /auth/apple/callback`, `POST /auth/apple/native`
 - `POST /auth/exchange`, `POST /auth/refresh`, `POST /auth/logout`
 - `POST /auth/email/signup|signup/code|signup/business|signup/phone/send|signup/phone|verify|login|password-reset|password-reset/confirm`
+- `GET /auth/email/password-reset/{token}`
 - `POST /auth/phone/send`, `POST /auth/phone/verify`. OpenAPI는 send를 인증 필요로 표시하지만 핸들러는 공개다. bearer가 있으면 개인 계정만 받는다. 기업 bearer는 403 "phone auth is for personal accounts"
 - `POST /billing/webhook`, `POST /billing/webhook/app-store`, `POST /billing/webhook/google-play`
 - `GET /companies/invites/{token}`
 - `GET /uploads/images/{key}`
 - `GET /integrations/google/callback`
+- `GET /documents/shared/{token}`
 - `/healthz`
-- 게스트 조회(토큰이 없으면 게스트): `GET /postings`, `GET /postings/locations`, `GET /postings/facets`, `GET /postings/{uuid}`, `GET /postings/{uuid}/applicant-counts`, `GET /search`, `GET /search/counts`, `GET /search/trending`. `applicant-counts`는 멤버 검사를 다시 해서 게스트는 404다. 사람·게시글 검색은 게스트에게 401이다. counts와 trending은 게스트가 본다.
+- 게스트 조회(토큰이 없으면 게스트): `GET /postings`, `GET /postings/locations`, `GET /postings/facets`, `GET /postings/{uuid}`, `GET /postings/{uuid}/applicant-counts`, `GET /skills`, `GET /search`, `GET /search/counts`, `GET /search/trending`. `applicant-counts`는 멤버 검사를 다시 해서 게스트는 404다. 사람·게시글 검색은 게스트에게 401이다. counts와 trending은 게스트가 본다.
 
 `GET /auth/me`는 gateway가 답한다. core로 넘기지 않는다.
 
@@ -97,7 +100,7 @@
 | 200 / 201 / 202 / 204 | 성공: 조회·수정 / 생성 / 비동기 접수 / 본문 없음 |
 | 400 | `VALIDATION_ERROR`, `EMAIL_NOT_VERIFIED`(exchange), `PHONE_CODE_INVALID`, `PHONE_CODE_EXPIRED` |
 | 401 | `UNAUTHENTICATED`, `TOKEN_EXPIRED`, `INVALID_CREDENTIALS` |
-| 403 | `FEATURE_DISABLED`, `FORBIDDEN`, `EMAIL_NOT_VERIFIED`(로그인), `CONSENT_REQUIRED`, `BUSINESS_NOT_VERIFIED`, `PLAN_REQUIRED`, `SEAT_LIMIT`, `BOT_LIMIT`(회사 봇 생성 한도. `details`: `{limit, plan}`), `DEFAULT_BOT_PROTECTED`(Push Bot 삭제·보호) |
+| 403 | `FEATURE_DISABLED`, `FORBIDDEN`, `EMAIL_NOT_VERIFIED`(로그인), `CONSENT_REQUIRED`, `BUSINESS_NOT_VERIFIED`, `PLAN_REQUIRED`, `SEAT_LIMIT`, `BOT_LIMIT`(회사 봇 생성 한도. `details`: `{limit, plan}`), `DEFAULT_BOT_PROTECTED`(Push Bot 삭제·보호), `SCHEDULE_LIMIT`(봇 예약 한도. `details`: `{limit}`), `BLOCKED`(상대가 나를 차단) |
 | 404 | `NOT_FOUND` (ai는 405도 `NOT_FOUND`로 돌려준다) |
 | 409 | `ATTACHMENT_GONE`(`details`: `{kind, id}`), `APPROVAL_SUPERSEDED`, `REVISION_CONFLICT`, `INVALID_TRANSITION`, `APPROVAL_REQUIRED`, `APPROVAL_STALE`, `UNSUPPORTED_CLAIM`, `INTEGRATION_REQUIRED`, `IDEMPOTENCY_CONFLICT`, `CONFLICT`, `EMAIL_TAKEN`, `PHONE_TAKEN`, `ADMIN_TRANSFER_REQUIRED`, `ALREADY_SUBSCRIBED`, `COMPANY_EXISTS` |
 | 413 | `PAYLOAD_TOO_LARGE` |
@@ -172,8 +175,8 @@
 
 | 메서드·경로 | 요청 | 응답 |
 |---|---|---|
-| `GET /auth/{google\|github\|apple}/start` | `codeChallengeMethod*`=S256, `codeChallenge*`, `redirectUri*` (`push://auth/callback` 또는 `http://localhost:5173/auth/callback`), `accountType`(`PERSONAL\|EMPLOYER`, 기본 `PERSONAL`) | `{authorizationUrl, state, expiresAt}`. GitHub·Apple에 `EMPLOYER`면 400 `VALIDATION_ERROR` |
-| `GET /auth/{google\|github}/callback` | `code`, `state` | 302 → `{finalUri}?code=` |
+| `GET /auth/{provider}/start` | `provider`는 `google\|github\|apple`. `codeChallengeMethod*`=S256, `codeChallenge*`, `redirectUri*` (`push://auth/callback` 또는 `http://localhost:5173/auth/callback`), `accountType`(`PERSONAL\|EMPLOYER`, 기본 `PERSONAL`) | `{authorizationUrl, state, expiresAt}`. GitHub·Apple에 `EMPLOYER`면 400 `VALIDATION_ERROR` |
+| `GET /auth/{provider}/callback` | `provider`는 `google\|github`. `code`, `state` | 302 → `{finalUri}?code=` |
 | `POST /auth/apple/callback` | form `code*`, `state*`, `user`(JSON, 선택) | 302 또는 Session 교환용 code. Apple 웹 로그인 |
 | `POST /auth/apple/native` | `identityToken*`, `nonce*`. audience는 `APPLE_BUNDLE_ID`. 계정은 `PERSONAL`로 고정 | 새 개인 계정이면 `{pendingToken, expiresIn:900}`. 아니면 Session |
 | `POST /auth/exchange` | `code*`, `codeVerifier*` | Session. 제공사 이메일이 인증되지 않았으면 400 `EMAIL_NOT_VERIFIED`(GitHub은 `verified`인 기본 이메일만). 이메일이 다른 계정 종류로 이미 있으면 409 `EMAIL_TAKEN`(`details.accountType`) |
@@ -185,6 +188,7 @@
 | `POST /auth/email/verify` | `token*`, `password*`(8–128) | Session. 가입 토큰이면 앞 단계를 모두 마쳐야 하고(아니면 409 `SIGNUP_STEP_REQUIRED`, `step`), 기업 사용자(확인한 휴대폰 포함), 사업자 확인된 회사, 그 회사의 ADMIN 멤버를 한 번에 만든다. 이미 보낸 예전 링크 토큰이면 기업 계정만 만들고 사업자 인증은 로그인 뒤 `POST /companies/verify`로 한다. 만료는 410 `TOKEN_EXPIRED`(`details.email`) |
 | `POST /auth/email/login` | `email*`, `password*` | Session. 인증 전이면 403 `EMAIL_NOT_VERIFIED`, 틀리면 401 `INVALID_CREDENTIALS` |
 | `POST /auth/email/password-reset` | `email*` | 202. 이메일 존재 여부를 드러내지 않는다 |
+| `GET /auth/email/password-reset/{token}` | – | 200 `{email}`. 재설정 화면이 링크를 먼저 확인한다. 토큰은 쓰지 않는다. 모르거나 이미 쓴 토큰은 401 `UNAUTHENTICATED`, 만료는 410 `TOKEN_EXPIRED`(`details.email`) |
 | `POST /auth/email/password-reset/confirm` | `token*`, `password*` | 204. 그 사용자의 refresh token을 모두 폐기한다 |
 | `POST /auth/phone/send` | `phone*` E.164 `+[1-9]\d{7,14}` | 202 `{cooldownSeconds, expiresAt}`. 대기가 남으면 429 `RATE_LIMITED` `retryAfterSec`. SMS 설정이 없으면 503 `NOT_CONFIGURED`. `PHONE_SMS_MODE=log`는 development에서만 쓴다. 발송 업체는 미결이다 |
 | `POST /auth/phone/verify` | `phone*`, `code*` 6자리, `pendingToken`(소셜 연결일 때) | 200 Session과 `created`. 연결이면 `linked:true`와 `provider`. 코드가 틀리면 400 `PHONE_CODE_INVALID`. 만료는 해시보다 먼저 보고 400 `PHONE_CODE_EXPIRED`. 5회를 넘으면 429 `RATE_LIMITED`. 다른 계정에 연결된 번호는 409 `PHONE_TAKEN` "this login is already linked to another account". 이미 소셜 계정이 있는 번호는 그 계정으로 로그인하고(`created:false`) 아무것도 연결하지 않는다. 전화번호만으로 가입한 계정이면 대기 중인 소셜이 그 계정에 연결된다(`linked:true`) |
@@ -201,11 +205,13 @@
 |---|---|---|
 | `GET /conversations` | page, `applicationId`, `q`, `audience`(`PERSONAL\|EMPLOYER`, 기본 PERSONAL), `archived`(`true`만 보관 목록) | page. 기본 목록은 `archived=false`. 기업 audience에 회사가 없으면 403 `BUSINESS_NOT_VERIFIED`. 항목 `{id, revision, applicationId, title, pinned, createdAt, updatedAt, status, lastMessagePreview, createdBy:{displayName}, postingId}`. status는 `NEEDS_APPROVAL\|RUNNING\|DONE`. 봇 대화는 이 목록에 나오지 않고, 이 항목에 `botId`도 없다. `/conversations/{id}` 아래 모든 경로는 봇 대화 id에 404를 돌려준다 |
 | `POST /conversations` 🔑 | `title*`(≤300), `applicationId`, `audience`(`PERSONAL\|EMPLOYER`), `postingId` | 201 Conversation. 개인은 참고 데이터 동의가 없거나 `allowAiReadMyFiles`가 꺼져 있으면 403 `CONSENT_REQUIRED` "reference data consent is required". 기업은 사업자 확인 전이면 403 `BUSINESS_NOT_VERIFIED` |
+| `GET /conversations/{id}` | – | gateway. Conversation(목록 항목과 같은 모양). 내 개인 대화만 본다. 기업 대화와 남의 대화는 404 |
 | `PATCH /conversations/{id}` | `expectedRevision*`, `title`, `pinned` | Conversation |
 | `DELETE /conversations/{id}` | – | 204 |
 | `POST /conversations/{id}/archive` 🔑 | `expectedRevision*` | Conversation. 이 대화에서만 쓰던 근거도 함께 보관한다. 보관을 해제해도 그 자료와 첨부는 돌아오지 않는다 |
 | `POST /conversations/{id}/unarchive` 🔑 | `expectedRevision*` | Conversation. 보관만 푼다 |
-| `POST /conversations/{id}/share` 🔑 | – | 공유 토큰. ai |
+| `POST /conversations/{id}/share` 🔑 | – | ai. 200 `{token, path, expiresAt}`. 링크는 30일이다. 만든 사람만 부른다(아니면 404) |
+| `DELETE /conversations/{id}/share` | – | ai. 200 `{revoked:true}`. 대화를 볼 수 있는 멤버면 누구나 끈다 |
 | `GET /conversations/shared/{token}` | – | 공개. ai |
 | `GET /conversations/{id}/messages` | page | page `Message{id, conversationId, role, text, attachments[], operationId, createdAt}`. 첨부 제목·이름·`fileName`이 `.md`로 끝나거나 mime이 `text/markdown`이면 뺀다 |
 | `POST /conversations/{id}/messages` 🔑 | 아래 | 202 `{type:"CHAT_MESSAGE", result:{kind:"CHAT_MESSAGE", value:{jobId}}}` |
@@ -406,8 +412,8 @@ stage: `DISCOVERED, PREPARING, READY, APPLIED, SCREENING, INTERVIEW, OFFER, ACCE
 |---|---|---|
 | `GET /documents` | page, `applicationId`, `kind`, `archived=1`(최근 30일 안 보관 서류. `archivedAt`, `purgeAt`=보관 시각+30일. 이 목록에만 있음) | page |
 | `POST /documents` 🔑 | `applicationId`(생략하거나 null이면 공고에 속하지 않는 서류. 허브 프로필과 포트폴리오 사본이 그렇다. 값이 있으면 내 지원이어야 하고 아니면 404), `title*`(1–300), `kind*`(`RESUME\|PORTFOLIO\|COVER_LETTER\|CAREER_STATEMENT\|HUB_PROFILE`), `language*`, `template` | 201. 저장 template은 alias를 적용한 값 |
-| `GET` · `PATCH /documents/{id}` | PATCH: `expectedRevision*`, `title`, `template`, `language` | Document |
-| `GET /documents/{id}/versions[/{versionId}]` | page | Version |
+| `GET /documents/{id}` · `PATCH /documents/{id}` | PATCH: `expectedRevision*`, `title`, `template`, `language` | Document |
+| `GET /documents/{id}/versions` · `GET /documents/{id}/versions/{versionId}` | 목록은 page | page Version / Version |
 | `POST /documents/{id}/versions` 🔑 | `expectedRevision*`, `content*`, `blocks[{id, text, evidenceRefs[{evidenceId, start, end}]}]`, `changeNote` | 201 `{document, version}` |
 | `POST /documents/{id}/edits` 🔑 | `hunks[{sign, text}]`, `revisionId`(최신 버전 id, 선택) | 200 `{document, version}`. `sign` `+`·`-`가 아닌 줄은 문맥이다. 맞는 글이 없으면 409 `REVISION_CONFLICT`. OpenAPI에는 없고 core와 gateway `isCore`에 있다 |
 | `POST /documents/{id}/generate` 🔑 | `expectedRevision*`, `evidenceIds[]`, `analysisId`, `ai`, `language` | 202 `DOCUMENT_GENERATE` |
@@ -418,10 +424,13 @@ stage: `DISCOVERED, PREPARING, READY, APPLIED, SCREENING, INTERVIEW, OFFER, ACCE
 | `POST /documents/{id}/archive` 🔑 | `expectedRevision*` | Document |
 | `POST /documents/{id}/restore` 🔑 | `expectedRevision*`. `finalizedVersionId`가 있으면 `FINALIZED`, 없으면 `DRAFT`. revision 1 증가, 검색 색인 재삽입. 없거나 남의 서류거나 파기됐으면 404. revision 다르면 409. 보관 중이 아니면 200으로 그대로(#268, `0048`) | Document |
 | `GET /documents/{id}/versions/{versionId}/export` | `format`(`PDF\|DOCX`), `template`, `photo` | 파일. ai. 확정된 버전만 |
-| `POST` · `GET /documents/{id}/exports` 🔑 | `versionId*`, `format*`, `rendererVersion*` | 201 Export |
+| `POST /documents/{id}/exports` 🔑 · `GET /documents/{id}/exports` | `versionId*`, `format*`, `rendererVersion*` | 201 Export |
 | `POST /documents/{id}/exports/{exportId}/result` 🔑 | `sha256*`, `byteLength*`, `status*`(`SUCCEEDED\|FAILED`), `pageCount`, `validation{koreanText, links, atsText}`, `errorCode` | Export |
 | `POST /documents/{id}/profile` 🔑 | `target`(`hub\|application`, 없으면 `application`), `applicationId`, `expectedRevision` | 200. 기본은 지원 서류용 프로필(kind `HUB_PROFILE`). `applicationId`가 없으면 허브 프로필을 고치지 않는다. `target=hub`만 `base-profile`과 같은 쓰기로 허브 프로필을 바꾼다 |
 | `POST /documents/{id}/base-profile` 🔑 | `{}` | 200 `{documentId, profileUserId}`. 서류 주인만. 제목·소개·경력·기술 스택을 바꾸고, 링크 제목이 있으면 링크도 바꾼다. 한 번에 써서 실패하면 예전 프로필이 남는다 |
+| `POST /documents/{id}/share` 🔑 | `versionId`(선택. 없으면 최신 버전). 빈 본문도 받는다 | 200 `{token, path, versionId, createdAt}`. 그 버전에 고정한 공개 링크를 만들고 이 서류의 이전 링크는 끈다. 버전이 없으면 404, 보관 중이면 409 `INVALID_TRANSITION`. 공유 테이블이 없으면 404 `SHARING_UNAVAILABLE` |
+| `DELETE /documents/{id}/share` | – | 200 `{revoked}`. 내가 만든 켜진 링크가 없으면 `false` |
+| `GET /documents/shared/{token}` | – | 공개. 200 `{title, kind, content, blocks}`. 끈 링크와 보관한 서류는 404 |
 
 `template`로 받는 값: `SIMPLE|MODERN|CREATIVE|ATS|CLASSIC|COMPACT`. `CLASSIC`은 `SIMPLE`, `COMPACT`는 `ATS`로 저장한다. 저장 값은 `SIMPLE|MODERN|CREATIVE|ATS` 네 개다. 확인 카드에는 `CLASSIC|MODERN|COMPACT|ATS`만 있고 `CREATIVE`는 없다.
 
@@ -439,6 +448,7 @@ career-evidence 조회·생성·보관은 core, import는 ai, sources는 core, `
 | `POST /sources` 🔑 | multipart `kind*` 비어 있지 않은 문자열, `file*` ≤20MiB. MIME `application/pdf`, docx, `text/plain`, `text/markdown`, `application/octet-stream` | 201 `{id, fileName, mimeType, size, sha256, status:"STORED", jobId}`. ingest 작업을 넣는다. `kind`는 저장하지 않는다. `origin` 기본값은 `UPLOAD` |
 | `GET /sources` | page, `kind`(`UPLOAD\|AI`만. 없으면 둘 다) | 출처와 문서를 합쳐 최신순. AI 문서는 `origin:"AI"`, `mimeType:"application/json"`, `size:0`. 파일 이름이 `.md`로 끝나거나 mime이 `text/markdown`이면 뺀다 |
 | `GET /sources/{id}` · `GET /sources/{id}/content` | – | Source / 원본 바이트 |
+| `PATCH /sources/{id}` | `fileName*`(앞뒤 공백을 빼고 1–200) | 200 목록 항목과 같은 모양. 이름만 바꾼다. 남의 출처는 404 |
 | `DELETE /sources/{id}` | – | 204. 경력 근거에 막히면 409 `INVALID_TRANSITION`, `details.reason`=`REFERENCED_BY_EVIDENCE`, `details.evidenceCount`(#268) |
 | `GET /sources/{id}/profile-draft` | – | ai |
 
@@ -453,12 +463,12 @@ career-evidence 조회·생성·보관은 core, import는 ai, sources는 core, `
 | `GET /projects`, `GET /projects/{id}` | page, `applicationId` |
 | `POST /projects/blueprints` 🔑 | `applicationId*`, `gapAnalysisId*`, `ai` → 202 `PROJECT_BLUEPRINTS` |
 | `POST /projects/{id}/select` 🔑 | `expectedRevision*` → `{blueprint, manifest}` |
-| `GET` · `POST /projects/{id}/runs` 🔑 | `provider*`(`CODEX\|CLAUDE_CODE\|GROK_BUILD`), `workingDirectory*`(절대 경로), `prompt*` |
-| `POST .../runs/{runId}/start` 🔑 | `expectedRevision*`, `approvalId*`, `detectedVersion*`, `deviceId*` |
-| `POST .../runs/{runId}/launch` 🔑 | `expectedRevision*`, `deviceId*`, `payloadHash*`, `launchStatus*`(`CLAIMED\|STARTED\|UNKNOWN`), `process{pid, startedAt}` |
-| `POST .../runs/{runId}/recover` 🔑 | `expectedRevision*`, `deviceId*`, `decision*`(`REATTACH\|MARK_FAILED`), `failureReason`, `process` |
-| `POST .../runs/{runId}/result` 🔑 | `expectedRevision*`, `exitCode*`, `stdoutHash*`, `stderrHash*`, `commitSha` |
-| `GET` · `POST /projects/{id}/evidence` 🔑 | `runId*`, `commitUrl*`, `testCommand*`, `testOutput*`, `exitCode*`, `summary*`, `metrics[]` |
+| `GET /projects/{id}/runs` · `POST /projects/{id}/runs` 🔑 | `provider*`(`CODEX\|CLAUDE_CODE\|GROK_BUILD`), `workingDirectory*`(절대 경로), `prompt*` |
+| `POST /projects/{id}/runs/{runId}/start` 🔑 | `expectedRevision*`, `approvalId*`, `detectedVersion*`, `deviceId*` |
+| `POST /projects/{id}/runs/{runId}/launch` 🔑 | `expectedRevision*`, `deviceId*`, `payloadHash*`, `launchStatus*`(`CLAIMED\|STARTED\|UNKNOWN`), `process{pid, startedAt}` |
+| `POST /projects/{id}/runs/{runId}/recover` 🔑 | `expectedRevision*`, `deviceId*`, `decision*`(`REATTACH\|MARK_FAILED`), `failureReason`, `process` |
+| `POST /projects/{id}/runs/{runId}/result` 🔑 | `expectedRevision*`, `exitCode*`, `stdoutHash*`, `stderrHash*`, `commitSha` |
+| `GET /projects/{id}/evidence` · `POST /projects/{id}/evidence` 🔑 | `runId*`, `commitUrl*`, `testCommand*`, `testOutput*`, `exitCode*`, `summary*`, `metrics[]` |
 | `POST /projects/{id}/evidence/{evidenceId}/verify` 🔑 | `expectedRevision*` → 202 `PROJECT_VERIFY` |
 
 run state: `DRAFT, APPROVAL_REQUIRED, RUNNING, VERIFYING, VERIFIED, FAILED`
@@ -469,7 +479,7 @@ run state: `DRAFT, APPROVAL_REQUIRED, RUNNING, VERIFYING, VERIFIED, FAILED`
 |---|---|
 | `GET /interviews` | page, `applicationId`, `from`, `to` |
 | `POST /interviews` 🔑 | `applicationId*`, `title*`, `scheduledAt*`, `timeZone*`(IANA), `durationMinutes`, `evidenceIds[]`, `companySources[≤10]`, `notes` |
-| `GET` · `PATCH /interviews/{id}` | `expectedRevision*`, `title`, `scheduledAt`, `companySources`, `notes`, `reflection` |
+| `GET /interviews/{id}` · `PATCH /interviews/{id}` | `expectedRevision*`, `title`, `scheduledAt`, `companySources`, `notes`, `reflection` |
 | `POST /interviews/{id}/prepare` 🔑 | `expectedRevision*`, `ai` → 202 `INTERVIEW_PREPARE` |
 
 ### 3.12 calendar (core)
@@ -489,7 +499,7 @@ Google은 core, `GET /integrations/job-sites`는 gateway다.
 
 | 메서드·경로 | 요청 |
 |---|---|
-| `GET` · `DELETE /integrations/google` | 상태 조회 / 연결 해제(204) |
+| `GET /integrations/google` · `DELETE /integrations/google` | 상태 조회 / 연결 해제(204) |
 | `POST /integrations/google/connect` 🔑 | `codeChallenge*`, `codeChallengeMethod*`=S256, `redirectUri*` |
 | `GET /integrations/google/callback` | 공개, 302 |
 | `POST /integrations/google/complete` 🔑 | `integrationCode*`, `codeVerifier*` |
@@ -577,6 +587,21 @@ Google은 core, `GET /integrations/job-sites`는 gateway다.
 | `DELETE /bots/{id}` | – | 204. 봇 행을 지우고 대화, 메시지, 작업, 이벤트, 카드, 작업 공간 파일, 작업 완료 알림, 읽음 표시, 사이트 허용이 연쇄로 함께 지워진다. 모델 체크포인트는 같은 트랜잭션에서 트리거(0057)가 지우고 15분마다 남은 것을 쓸어 담는다. 그 달 사용량 행은 남는다. Push Bot은 403 `DEFAULT_BOT_PROTECTED` |
 | `DELETE /bots/{id}/transcript` | – | 204. 대화 행만 지워서 위와 같이 연쇄로 지운다. 봇, 설정, 읽음 표시, 사이트 허용은 남는다. 대화가 없는 봇도 204. 지운 대화는 되살릴 수 없다 |
 | `POST /bots/{id}/read` 🔑 | – | 200 `{readAt}`. 첫 목록 전에도 `push`로 부를 수 있다 |
+| `GET /bots/{id}/site-grants` | – | 200 `[{host, kind, grantedAt}]`. 페이지 읽기 카드에서 "항상 허용"한 사이트. `host` 오름차순. `kind`는 `posting\|company\|other`. 404(봇) |
+| `DELETE /bots/{id}/site-grants/{host}` | – | 204. 그 사이트 허용을 지운다. 없어도 204. `host`는 디코드해 소문자로 맞추고 1–255자가 아니면 400 |
+
+**예약 (core)**
+
+정해 둔 시각에 이용자 대신 봇 대화에 글 하나를 보낸다. 시각은 한국 시간이다. core 크론이 매시 15분에 돌며 때가 된 예약을 보낸다(`accessMode` `ALWAYS_ASK`). 봇이 돌고 있거나 답을 기다리는 카드가 있으면 그 회차를 건너뛰고 `lastError`에 `BOT_BUSY`를 남긴다. 동의를 끈 사용자도 보내지 않고 `lastError`에 `CONSENT_REQUIRED`를 남긴다. 지운 봇과 탈퇴 유예 중인 사용자의 예약은 돌지 않는다. 오류 코드는 같은 회차 한 번만 남고, 다음 회차는 다시 돈다.
+
+| 메서드·경로 | 요청 | 응답 |
+|---|---|---|
+| `GET /bots/{id}/schedules` | – | 200 `Schedule[]`. 만든 순서. 페이지 없음 |
+| `POST /bots/{id}/schedules` 🔑 | 닫힌 본문 `{prompt*(1–500, 공백만은 400), cadence*(DAILY\|WEEKDAYS\|WEEKLY), hour*(0–23), weekday}`. `weekday`(0 일요일–6 토요일)는 `WEEKLY`에만 넣고 그때는 필수다 | 201 Schedule. 403 `CONSENT_REQUIRED`, 403 `SCHEDULE_LIMIT`(사용자당 모든 봇 합쳐 5개, `details`: `{limit}`), 404(봇) |
+| `PATCH /bots/{id}/schedules/{scheduleId}` | `prompt`, `cadence`, `hour`, `weekday`, `enabled`. 빠진 값은 지금 값을 쓴다 | 200 Schedule. 시각이 바뀌거나 다시 켜면 `nextRunAt`을 다시 셈한다. 404 |
+| `DELETE /bots/{id}/schedules/{scheduleId}` | – | 204. 404 |
+
+`Schedule`: `{id, botId, prompt, cadence, hour, weekday, enabled, nextRunAt, lastRunAt, lastError}`. `weekday`는 `WEEKLY`가 아니면 null이다.
 
 **봇 채팅**
 
@@ -613,7 +638,7 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 
 **제거된 경로**: `GET /bots/{id}/conversations`, `POST /bots/{id}/conversations`, `GET /bots/{id}/library`, `GET /bots/companies/search`. 대화는 첫 보내기가 만들고, 자료는 `/materials`가, 공고 후보는 `GET /postings?q=`가 대신한다.
 
-**상태 이벤트 규칙**은 3.3의 SSE 규칙을 따른다. 작업 완료 알림은 `recordAiDone`이 한 곳에서 정한다. 봇 대화는 `notify_ai_done`이 꺼졌거나 봇이 음소거됐거나 이미 읽었으면 건너뛰고, 작업 id로 중복을 막으며, 제목 "봇 작업 완료", 본문은 마지막 메시지 미리보기, 대상 `{kind:"bot", id}`다. 카드에서 끝난 차례, 취소, 실패에는 알리지 않는다.
+**상태 이벤트 규칙**은 3.3의 SSE 규칙을 따른다. 작업 완료 알림은 `recordAiDone`이 한 곳에서 정한다. 봇 대화는 `notify_ai_done`이 꺼졌거나 봇이 음소거됐거나 이미 읽었으면 건너뛰고, 작업 id로 중복을 막으며, 제목 "Bot 작업 완료", 본문은 마지막 메시지 미리보기, 대상 `{kind:"bot", id}`다. 카드에서 끝난 차례, 취소, 실패에는 알리지 않는다.
 
 ## 4. 채용 · 허브 · 소셜 · 회사
 
@@ -651,6 +676,10 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 
 같은 필터로 패싯 개수를 준다.
 
+#### `GET /skills`
+
+게스트 가능. 열린 공고의 기술과 그 공고 수 `[{name, postingCount}]`를 준다. `q`(≤40자, 부분 일치. 앞에서 맞는 것을 먼저)와 `limit`(기본 20, 1–50)을 받는다. 그다음은 공고 수 내림차순, 이름 오름차순이다.
+
 #### `GET /postings/{id}`
 
 목록 항목에 `description`, `requirements[]`, `preferred[]`, `workConditions`를 더한다. `sourceUrl`은 원문 링크다.
@@ -669,7 +698,7 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 
 우리 회사 공고(마감 포함). `status`, page.
 
-#### `POST /postings/{id}/bookmark` 🔑 · `DELETE` 같은 경로
+#### `POST /postings/{id}/bookmark` 🔑 · `DELETE /postings/{id}/bookmark`
 
 반복해도 같다. 204.
 
@@ -710,12 +739,17 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 | `GET /profiles` | `q`, `category`(쉼표), `tenure`(`0\|1-2\|3-5\|6-9\|10+`. 화면 라벨 신입·1–2년·3–5년·6–9년·10년+. 서버는 예전 `0-2`를 `[0,2]`로 거름), `status`(`satisfied\|seeking\|feedback`), `explore`(`recommended\|offers`), page | page Profile |
 | `GET /profiles/{userId}` | – | Profile + `following`, `offered` |
 | `POST /profiles/{userId}/offer` 🔑 | `message*`(1–500), `postingId` | 201. 다시 보내면 409 `CONFLICT`, 자기 자신에게 보내면 400 |
-| `GET /me/offers` | `box*`=`received\|sent`, page | page Offer `{id, sender, recipient, message, posting, status(SENT\|READ\|ACCEPTED\|DECLINED), readAt, createdAt}` |
+| `GET /me/offers` | `box*`=`received\|sent`, `archived`(`1`이면 보관함, 기본 `0`), page | page Offer `{id, sender, recipient, message, posting, status(SENT\|READ\|ACCEPTED\|DECLINED), readAt, archivedAt, canSend, createdAt}`. 내가 차단한 상대의 제안은 뺀다 |
 | `GET /me/offers/{id}` | – | Offer. 받은 제안이면 `READ`와 `readAt` |
 | `POST /me/offers/{id}/accept` 🔑 | `reply`(선택) | Offer |
 | `POST /me/offers/{id}/decline` 🔑 | – | Offer |
+| `POST /me/offers/{id}/archive` 🔑 · `POST /me/offers/{id}/unarchive` 🔑 | – | 200 Offer. 나에게만 보관한다(`archivedAt`). 반복해도 같다. 당사자가 아니면 404 |
+| `POST /me/offers/{id}/report` 🔑 | `reason`(선택, 1–500). 빈 본문도 받는다 | 204. 그 제안의 상대를 신고한다. 당사자가 아니면 404 |
 | `GET /me/offers/{id}/messages` | page | 당사자만 |
-| `POST /me/offers/{id}/messages` 🔑 | `body*` | 201. `ACCEPTED`가 아니면 409 `CONFLICT` |
+| `POST /me/offers/{id}/messages` 🔑 | `body*` | 201. `ACCEPTED`가 아니면 409 `CONFLICT`. 상대가 나를 차단했으면 403 `BLOCKED` |
+| `GET /me/blocks` | page | page `{user:{id, displayName}, createdAt}`. `page.total` 포함 |
+| `POST /me/blocks` 🔑 | `userId*` | 204. 반복해도 같다. 자기 자신이면 400, 없는 사용자는 404. 차단당한 사람은 내게 제안(`POST /profiles/{userId}/offer`)과 제안 메시지를 보내지 못한다(403 `BLOCKED`) |
+| `DELETE /me/blocks/{userId}` | – | 204. 없어도 204 |
 | `GET /me/links` | `kind`(`job\|github\|portfolio\|blog\|other`), page | page Link `{id, kind, url, title, status, fitCount, aiRead, createdAt}` |
 | `POST /me/links` 🔑 | `url*`(자격증명 없는 http(s)), `kind`, `title`, `aiRead` | 201. kind를 생략하면 주소로 판별 |
 | `PATCH /me/links/{id}` | `url`, `kind`, `title`, `aiRead` | 200 |
@@ -723,22 +757,37 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 | `POST /me/links/{id}/restore` 🔑 | – | 소프트 삭제 뒤 되돌림. 지워지지 않은 링크면 404. `DELETE /me/links/{id}`를 다시 불러도 204 |
 | `POST /me/devices` 🔑 | `token*`(1–4096), `platform*`(`ios\|android`) | 201 `{token, platform}` |
 | `DELETE /me/devices/{token}` | 경로 값이 토큰이다. OpenAPI 이름만 `{id}` | 204. 없어도 204 |
-| `GET /me/notifications` | page | `{id, type(DEADLINE\|OFFER\|COMMENT\|AI_DONE\|APPLICATION_STAGE), title, body, target, readAt, createdAt}`. 봇 대화의 `AI_DONE`은 제목 "봇 작업 완료", 대상 `{kind:"bot", id}`이고, 음소거한 봇과 이미 읽은 봇에는 만들지 않는다(3.17). 봇이 없는 대화는 예전 제목과 `{kind:"conversation", id}`다. 앱은 `POST /me/devices`로 기기를 등록해야 푸시를 받는다 |
+| `GET /me/notifications` | page | `{id, type(DEADLINE\|OFFER\|COMMENT\|AI_DONE\|APPLICATION_STAGE), title, body, target, readAt, createdAt}`. 봇 대화의 `AI_DONE`은 제목 "Bot 작업 완료", 대상 `{kind:"bot", id}`이고, 음소거한 봇과 이미 읽은 봇에는 만들지 않는다(3.17). 봇이 없는 대화는 예전 제목과 `{kind:"conversation", id}`다. 앱은 `POST /me/devices`로 기기를 등록해야 푸시를 받는다 |
 | `GET /me/notifications/unread` | – | `{count}` |
 | `POST /me/notifications/read` 🔑 | `all:true` 또는 `ids` | 읽음 |
-| `GET` · `PATCH /me/settings` | 아래 | Settings |
-| `POST /users/{userId}/follow` 🔑 · `DELETE` | – | 204. 자기 자신이면 400 |
+| `GET /me/settings` · `PATCH /me/settings` | 아래 | Settings |
+| `POST /users/{userId}/follow` 🔑 · `DELETE /users/{userId}/follow` | – | 204. 자기 자신이면 400 |
 | `GET /me/profile` · `PATCH /me/profile` | 아래 | Profile |
+| `GET /me/profile/changes/{id}` | – | 200 `{id, fields, undone, createdAt}`. 봇 실행이 바꾼 프로필 필드 목록. `PATCH /me/profile`에 UUID `Idempotency-Key`를 붙여 값이 바뀌면 이전 값을 저장하고 응답에 `changeId`를 더한다. 그 키가 id다. 404 |
+| `POST /me/profile/changes/{id}/undo` 🔑 | – | 200 Profile. 저장한 이전 값으로 한 번만 되돌린다. 다시 부르면 409 `CONFLICT`. 404 |
+| `GET /me/contact` | – | 200 `{phone, email, loginEmail}`. 기업이 지원자에게 연락할 번호와 메일. `loginEmail`은 인증된 로그인 메일이다. 개인 계정만(기업은 403 `FORBIDDEN`) |
+| `POST /me/contact/phone` 🔑 | `phone*`, `code*`(`POST /auth/phone/send`로 받은 6자리), `moveDocuments` | 200 `{phone}`. 코드 오류는 `POST /auth/phone/verify`와 같다. 다른 개인 계정의 번호면 코드를 열어 둔 채 409 `PHONE_TAKEN`(`details`: `{conflict, provider, canMoveDocuments:true}`). 같은 코드에 `moveDocuments:true`를 보내면 그 계정의 서류(최신 버전)와 파일을 복사하고 번호와 전화 로그인을 옮긴다. 응답에 `moved:{documents, files}`가 붙는다 |
+| `POST /me/contact/email/send` 🔑 | `email*` | 인증된 로그인 메일과 같으면 바로 저장하고 200 `{email, verified:true}`. 아니면 202 `{cooldownSeconds, expiresAt}`이고 6자리 코드를 보낸다. 60초 안이면 429 `RATE_LIMITED`(`retryAfterSec`) |
+| `POST /me/contact/email` 🔑 | `email*`, `code*` | 200 `{email, verified:true}`. 400 `EMAIL_CODE_INVALID`(`attemptsLeft`), 400 `EMAIL_CODE_EXPIRED`, 429 `RATE_LIMITED`(`TOO_MANY_ATTEMPTS`) |
+| `GET /me/memories` | – | 200 `[{id, text, createdAt, updatedAt}]`. 봇이 기억한 문장. `updatedAt` 내림차순, 최대 200개. 페이지 없음 |
+| `PATCH /me/memories/{id}` | 닫힌 본문 `{text*}`(1–300, 공백을 하나로 줄인다) | 200 Memory. 내 다른 기억과 같은 문장이 되면 그 행으로 합치고 그 행을 돌려준다. 동시에 고치다 부딪히면 409 `CONFLICT`. 404 |
+| `DELETE /me/memories/{id}` | – | 204. 404 |
+| `DELETE /me/memories` | – | 204. 내 기억을 모두 지운다 |
 | `GET /me/company-verification` | – | `CompanyVerification \| null` `{email, emailDomain, companyName, verifiedAt, expiresAt, expired}`. 개인 계정만(기업은 403). `companyName`은 읽을 때마다 계산한다: 사업자 확인(`companies.verified_at`)을 마친 회사의 기업 회원 로그인 메일이 같은 도메인이면 그 회사 이름, 그런 회사가 없거나 둘 이상이면 null. 만료된 인증도 `expired:true`로 돌려준다 |
 | `POST /me/company-verification/email` 🔑 | `email*` | 202 `{cooldownSeconds, expiresAt}`. 6자리 코드를 메일로 보낸다(10분, 5회). 재발송 대기 60초는 연락처 메일과 따로 센다(429 `RATE_LIMITED` `retryAfterSec`). 무료 메일이면 422 `FREE_MAIL_DOMAIN`, 다른 계정이 쓰는 인증 중인 메일이면 409 `EMAIL_IN_USE` |
 | `POST /me/company-verification` 🔑 | `email*`, `code*` 6자리 | 200 CompanyVerification. 가장 최근 코드를 보낸 메일이어야 한다. 400 `EMAIL_CODE_INVALID`(`attemptsLeft`), 400 `EMAIL_CODE_EXPIRED`, 429 `RATE_LIMITED`(`TOO_MANY_ATTEMPTS`), 422 `FREE_MAIL_DOMAIN`, 409 `EMAIL_IN_USE`. 12개월 동안 유효하고 이전 인증을 바꾼다 |
 | `DELETE /me/company-verification` | – | 204. 멱등 |
 | `GET /me/bookmarks` | page | page Posting |
+| `GET /me/posting-views` | page | page Posting. 상세를 열어 본 열린 공고. 마지막으로 본 날 내림차순. `page.total` 포함 |
+| `GET /me/posting-document-status` | `postingIds*`(쉼표, uuid, 최대 50) | 200 `{items:[{postingId, status, label}]}`. 공고마다 내 지원 서류 상태. `status`는 `NONE\|DRAFT\|READY`, 라벨은 "서류 없음", "초안 있음", "서류 준비됨". 확정 서류나 지원 스냅샷이 있으면 `READY` |
+| `GET /me/suggested-experiences` | – | 200 `{items:[{id, title, sub, meta, postingId, applicationId}]}`. 최근 공고 분석의 우대·자격 요건 중 빠진 것, 중복 없이 최대 5개. `sub`는 "우대 사항" 또는 "자격 요건" |
+| `GET /me/career-topics` | – | 200 `{items:[{id, title, sub, source}]}`. 프로필 경력, 진행 중인 지원, 최근 역량 보완에서 하나씩, 최대 3개. `source`는 `career\|application\|gap` |
+| `GET /me/match-chips` | – | 200 `{chips}`. 프로필의 직군·직무, 경력 구간, 기술로 만든 문자열 최대 8개. 프로필이 없으면 `[]` |
 | `GET /me/follows` · `GET /me/followers` | page | page Profile |
 | `GET /me/posts` | page, `sort`(`latest\|views\|comments`, 기본 `latest`) | 내가 쓴 글 |
 | `GET /me/commented-posts` | page, `sort` | 댓글 단 글 |
 | `GET /me/saved-posts` | page, `sort` | 저장한 글. 저장 시각이 최신인 것부터. 글쓴이가 탈퇴 중인 글은 뺀다 |
-| `POST` · `DELETE /posts/{id}/save` 🔑 | – | 204. 둘 다 멱등이다. 없는 글을 저장하면 404 |
+| `POST /posts/{id}/save` 🔑 · `DELETE /posts/{id}/save` | – | 204. 둘 다 멱등이다. 없는 글을 저장하면 404 |
 | `GET /me/profile/pdf` | `photo`(`1`이면 아바타를 첫 쪽에 넣는다. 다른 값은 넣지 않는다) | ai. `application/pdf` 파일. 이름, 한 줄 소개, 소개, 경력, 기술 스택을 AI 호출 없이 그린다. 내용이 없는 섹션은 뺀다. 파일 이름은 `{이름} 프로필.pdf` |
 | `GET /me/consents` | – | `{referenceData, updatedAt, terms}` |
 | `PUT /me/consents` 🔑 | `referenceData*` bool | 200. false면 그 사용자의 `reference_samples`를 지운다 |
@@ -783,6 +832,7 @@ Profile: `{userId, displayName, avatarUrl, headline, jobCategory, tenureYears, c
 | `POST /companies/me/invites` 🔑 관리자 | `email*` | 201. 자리 한도는 PRO 2, ULTRA 5, 그 밖(BASIC과 null 포함)은 0. 관리자는 수에 넣지 않는다. 넘으면 403 `SEAT_LIMIT` |
 | `GET /companies/me/invites` | – | 멤버도 본다. 초대 목록 |
 | `POST /companies/me/invites/{id}/resend` 🔑 관리자 | – | 토큰 갱신. 60초 안이면 429. 메일 실패 502, 옛 토큰 유지(#267) |
+| `DELETE /companies/me/invites/{id}` 관리자 | – | 204. 수락 전 초대를 지운다. 없거나 수락했거나 다른 회사 초대면 404. 관리자가 아니면 403 |
 | `GET /companies/invites/{token}` | – | 공개. 만료 초대 미리보기 `{reason, companyName, inviterName, expiresAt}` |
 | `POST /companies/invites/{token}/accept` 🔑 | – | 204. 기업 계정만. 이미 다른 회사면 409 |
 | `DELETE /companies/me/members/{userId}` 🔑 관리자 | – | 204 |
@@ -828,7 +878,7 @@ Profile: `{userId, displayName, avatarUrl, headline, jobCategory, tenureYears, c
 
 ## 6. 남은 차이
 
-- 서버는 프로필 저장 확인 같은 확인 게이트를 보내지 않는다. 프로필은 묻지 않고 저장하고, 앱이 바뀐 필드를 보여 주며 `되돌리기`(이전 값을 `PATCH /me/profile`로 보냄)를 둔다. 지원·제안 수락·지원자 단계 변경, 글·제안·팔로우 같은 밖으로 나가는 쓰기는 그대로 승인을 묻는다. 기업 대화는 "바로 실행"이 없다. 공고 게시 · 마감 · 게시한 공고 수정 · 제안 · 회사 글도 승인 카드가 있어야 core가 받는다(`internal-auth.ts` `APPROVAL_ROUTES`).
+- 서버는 프로필 저장 확인 같은 확인 게이트를 보내지 않는다. 프로필은 묻지 않고 저장하고, 앱이 바뀐 필드를 보여 주며 `되돌리기`(`POST /me/profile/changes/{id}/undo`)를 둔다. 지원·제안 수락·지원자 단계 변경, 글·제안·팔로우 같은 밖으로 나가는 쓰기는 그대로 승인을 묻는다. 기업 대화는 "바로 실행"이 없다. 공고 게시 · 마감 · 게시한 공고 수정 · 제안 · 회사 글도 승인 카드가 있어야 core가 받는다(`internal-auth.ts` `APPROVAL_ROUTES`).
 - 개인 최근 검색 목록과 모두 지우기가 없다. 많이 찾는 검색어는 `GET /search/trending`이다.
 - "이번 주 많이 본 공고" 경로가 없다. `sort=popular`는 전체 기간 조회수다.
 - 서류 보관은 `POST /documents/{id}/restore`, 내 링크는 `POST /me/links/{id}/restore`로 되돌린다. 경력 근거(source) 삭제는 되돌리는 경로가 없고, 근거가 참조하면 409다.
