@@ -638,7 +638,7 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 
 **제거된 경로**: `GET /bots/{id}/conversations`, `POST /bots/{id}/conversations`, `GET /bots/{id}/library`, `GET /bots/companies/search`. 대화는 첫 보내기가 만들고, 자료는 `/materials`가, 공고 후보는 `GET /postings?q=`가 대신한다.
 
-**상태 이벤트 규칙**은 3.3의 SSE 규칙을 따른다. 작업 완료 알림은 `recordAiDone`이 한 곳에서 정한다. 봇 대화는 `notify_ai_done`이 꺼졌거나 봇이 음소거됐거나 이미 읽었으면 건너뛰고, 작업 id로 중복을 막으며, 제목 "봇 작업 완료", 본문은 마지막 메시지 미리보기, 대상 `{kind:"bot", id}`다. 카드에서 끝난 차례, 취소, 실패에는 알리지 않는다.
+**상태 이벤트 규칙**은 3.3의 SSE 규칙을 따른다. 작업 완료 알림은 `recordAiDone`이 한 곳에서 정한다. 봇 대화는 `notify_ai_done`이 꺼졌거나 봇이 음소거됐거나 이미 읽었으면 건너뛰고, 작업 id로 중복을 막으며, 제목 "Bot 작업 완료", 본문은 마지막 메시지 미리보기, 대상 `{kind:"bot", id}`다. 카드에서 끝난 차례, 취소, 실패에는 알리지 않는다.
 
 ## 4. 채용 · 허브 · 소셜 · 회사
 
@@ -757,7 +757,7 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 | `POST /me/links/{id}/restore` 🔑 | – | 소프트 삭제 뒤 되돌림. 지워지지 않은 링크면 404. `DELETE /me/links/{id}`를 다시 불러도 204 |
 | `POST /me/devices` 🔑 | `token*`(1–4096), `platform*`(`ios\|android`) | 201 `{token, platform}` |
 | `DELETE /me/devices/{token}` | 경로 값이 토큰이다. OpenAPI 이름만 `{id}` | 204. 없어도 204 |
-| `GET /me/notifications` | page | `{id, type(DEADLINE\|OFFER\|COMMENT\|AI_DONE\|APPLICATION_STAGE), title, body, target, readAt, createdAt}`. 봇 대화의 `AI_DONE`은 제목 "봇 작업 완료", 대상 `{kind:"bot", id}`이고, 음소거한 봇과 이미 읽은 봇에는 만들지 않는다(3.17). 봇이 없는 대화는 예전 제목과 `{kind:"conversation", id}`다. 앱은 `POST /me/devices`로 기기를 등록해야 푸시를 받는다 |
+| `GET /me/notifications` | page | `{id, type(DEADLINE\|OFFER\|COMMENT\|AI_DONE\|APPLICATION_STAGE), title, body, target, readAt, createdAt}`. 봇 대화의 `AI_DONE`은 제목 "Bot 작업 완료", 대상 `{kind:"bot", id}`이고, 음소거한 봇과 이미 읽은 봇에는 만들지 않는다(3.17). 봇이 없는 대화는 예전 제목과 `{kind:"conversation", id}`다. 앱은 `POST /me/devices`로 기기를 등록해야 푸시를 받는다 |
 | `GET /me/notifications/unread` | – | `{count}` |
 | `POST /me/notifications/read` 🔑 | `all:true` 또는 `ids` | 읽음 |
 | `GET /me/settings` · `PATCH /me/settings` | 아래 | Settings |
