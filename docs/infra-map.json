@@ -1,0 +1,241 @@
+{
+ "nodes": [
+  {
+   "name": "Mobile App",
+   "note": "(구직자용)\napp.push.mobile",
+   "zone": "client",
+   "stack": "Expo · React Native",
+   "deploy": "App Store · Google Play",
+   "to": [
+    "Gateway",
+    "Web",
+    "Google",
+    "Apple",
+    "GitHub",
+    "App Store",
+    "Google Play",
+    "Expo Push"
+   ]
+  },
+  {
+   "name": "Web",
+   "note": "(기업·구직자, 앱 WebView 상세)\npush.devcyjoon.tech",
+   "zone": "client",
+   "stack": "Vite · React (fo-web)",
+   "deploy": "Cloudflare Workers Assets",
+   "to": [
+    "Gateway",
+    "Google",
+    "Apple",
+    "GitHub",
+    "Toss Payments"
+   ]
+  },
+  {
+   "name": "Desktop App",
+   "note": "(push-desktop 레포)",
+   "zone": "client",
+   "stack": "Tauri 2 · React",
+   "deploy": "macOS DMG · Windows NSIS",
+   "to": [
+    "Gateway"
+   ]
+  },
+  {
+   "name": "Operator",
+   "note": "(운영자 curl, ADMIN_TOKEN)",
+   "zone": "client",
+   "to": [
+    "AI VPS"
+   ]
+  },
+  {
+   "name": "GitHub Actions",
+   "note": "(CI · 배포 · 마이그레이션)",
+   "zone": "server",
+   "stack": "GitHub Actions",
+   "deploy": "GitHub",
+   "to": [
+    "AI VPS",
+    "Neon Postgres"
+   ]
+  },
+  {
+   "name": "Gateway",
+   "note": "push-be.youngjoon568.workers.dev\n(SSE는 chat_events 폴링)",
+   "zone": "server",
+   "stack": "TS Worker (push-be)",
+   "deploy": "Cloudflare Workers",
+   "to": [
+    "Core API",
+    "AI VPS",
+    "Neon Postgres"
+   ],
+   "risks": [
+    "인증 캐시 5초 — 탈퇴·권한 회수가 최대 5초 늦게 반영됨"
+   ]
+  },
+  {
+   "name": "Core API",
+   "note": "(CRUD·결제·인증, cron 매시 15분)",
+   "zone": "server",
+   "stack": "TS Worker (push-be-core)",
+   "deploy": "Cloudflare Workers",
+   "to": [
+    "AI VPS",
+    "Neon Postgres",
+    "Google",
+    "Apple",
+    "GitHub",
+    "Stripe",
+    "Toss Payments",
+    "App Store",
+    "Google Play",
+    "Resend",
+    "Naver SENS",
+    "NTS 사업자 API",
+    "Expo Push"
+   ],
+   "risks": [
+    "dispatcher kick 실패는 로그만 — idle이면 최대 1시간 지연",
+    "cron 결과·오류를 삼킴(index.ts:49)"
+   ]
+  },
+  {
+   "name": "AI VPS",
+   "note": "(dispatcher · bot · agent · ingest · notify 워커, TEI 임베딩·리랭크)\ndispatch.*.sslip.io",
+   "zone": "server",
+   "stack": "FastAPI · LangGraph · Playwright",
+   "deploy": "Hostinger KVM 2 · Docker · Traefik",
+   "to": [
+    "Gateway",
+    "Redis Queue",
+    "Neon Postgres",
+    "OpenRouter",
+    "Job Sites",
+    "Google",
+    "GitHub",
+    "Resend",
+    "Expo Push",
+    "Discord"
+   ],
+   "risks": [
+    "2 vCPU 한 대에 AI·Playwright·임베딩이 같이 돈다",
+    "도메인이 sslip.io(IP 기반) — IP 바뀌면 Core API vars도 바꿔야 함",
+    "Playwright가 외부 페이지를 연다 — SSRF 프록시 우회 주의",
+    "Core 호출(act-as)은 INTERNAL_API_SECRET 하나로 Gateway를 통과 — 새면 아무 사용자로 쓰기 가능"
+   ]
+  },
+  {
+   "name": "Redis Queue",
+   "note": "(q:chat · q:agent · q:document · q:ingest · q:notify · q:dead · q:delayed, 락·슬롯·pause 키)",
+   "zone": "server",
+   "stack": "Redis 8 Streams",
+   "deploy": "Hostinger VPS",
+   "risks": [
+    "VPS 디스크 한 곳 — 큐 유실 대비 없음"
+   ]
+  },
+  {
+   "name": "Neon Postgres",
+   "note": "(pgvector · pg_trgm)",
+   "zone": "external",
+   "deploy": "Neon",
+   "risks": [
+    "마이그레이션은 수동 워크플로",
+    "저장 용량 한도(NEON_STORAGE_LIMIT_BYTES) 감시 중"
+   ]
+  },
+  {
+   "name": "Google",
+   "note": "(로그인 · Gmail · Calendar)",
+   "zone": "external",
+   "direct": true,
+   "deploy": "OAuth"
+  },
+  {
+   "name": "Apple",
+   "note": "(로그인)",
+   "zone": "external",
+   "direct": true,
+   "deploy": "Sign in with Apple"
+  },
+  {
+   "name": "GitHub",
+   "note": "(로그인 · 레포 읽기)",
+   "zone": "external",
+   "direct": true,
+   "deploy": "OAuth"
+  },
+  {
+   "name": "Stripe",
+   "note": "(기업 결제 옛 경로, fo-web 미사용)",
+   "zone": "external",
+   "deploy": "Stripe"
+  },
+  {
+   "name": "Toss Payments",
+   "note": "(기업 플랜 정기결제 · 크레딧 팩)",
+   "zone": "external",
+   "direct": true,
+   "deploy": "Toss"
+  },
+  {
+   "name": "App Store",
+   "note": "(인앱 구독·충전)",
+   "zone": "external",
+   "direct": true,
+   "deploy": "StoreKit"
+  },
+  {
+   "name": "Google Play",
+   "note": "(인앱 구독·충전)",
+   "zone": "external",
+   "direct": true,
+   "deploy": "Play Billing"
+  },
+  {
+   "name": "OpenRouter",
+   "note": "(LLM)",
+   "zone": "external",
+   "deploy": "OpenRouter"
+  },
+  {
+   "name": "Job Sites",
+   "note": "(사용자가 허용한 채용 사이트)",
+   "zone": "external",
+   "deploy": "외부 웹"
+  },
+  {
+   "name": "Resend",
+   "note": "(메일)",
+   "zone": "external",
+   "deploy": "Resend"
+  },
+  {
+   "name": "Naver SENS",
+   "note": "(SMS 인증)",
+   "zone": "external",
+   "deploy": "NCP"
+  },
+  {
+   "name": "NTS 사업자 API",
+   "note": "(사업자 진위확인)",
+   "zone": "external",
+   "deploy": "공공데이터포털"
+  },
+  {
+   "name": "Expo Push",
+   "note": "(푸시 토큰 발급 · APNs · FCM)",
+   "zone": "external",
+   "deploy": "Expo",
+   "direct": true
+  },
+  {
+   "name": "Discord",
+   "note": "(운영 경보 웹훅, 실패 시 Resend)",
+   "zone": "external",
+   "deploy": "Webhook"
+  }
+ ]
+}
