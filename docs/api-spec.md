@@ -62,7 +62,6 @@
 - 형식은 `Authorization: Bearer <accessToken>`이다. access token은 900초, refresh token은 30일이다.
 - OAuth state는 10분, exchange code는 60초, 기업 가입 메일 코드는 10분(다시 받기 대기 60초, 5회), 가입 토큰은 24시간, 비밀번호 재설정 링크는 1시간이다. 기업 가입은 링크 대신 6자리 코드를 쓴다. 이미 보낸 가입 링크는 24시간 동안 `POST /auth/email/verify`로 계속 쓴다.
 - 휴대폰 인증번호 기본 수명은 180초, 다시 보내기 대기 168초, 틀린 입력은 5회까지다.
-- 가입 대기 토큰(`pendingToken`)은 900초다.
 - `APP_ENV=development`일 때 `DEV_AUTH_TOKEN`과 같은 bearer를 개발용으로 받는다.
 - 다른 사용자의 리소스는 존재 여부를 드러내지 않고 404로 응답한다.
 
@@ -178,7 +177,7 @@
 | `GET /auth/{provider}/start` | `provider`는 `google\|github\|apple`. `codeChallengeMethod*`=S256, `codeChallenge*`, `redirectUri*` (`push://auth/callback` 또는 `http://localhost:5173/auth/callback`), `accountType`(`PERSONAL\|EMPLOYER`, 기본 `PERSONAL`) | `{authorizationUrl, state, expiresAt}`. GitHub·Apple에 `EMPLOYER`면 400 `VALIDATION_ERROR` |
 | `GET /auth/{provider}/callback` | `provider`는 `google\|github`. `code`, `state` | 302 → `{finalUri}?code=` |
 | `POST /auth/apple/callback` | form `code*`, `state*`, `user`(JSON, 선택) | 302 또는 Session 교환용 code. Apple 웹 로그인 |
-| `POST /auth/apple/native` | `identityToken*`, `nonce*`. audience는 `APPLE_BUNDLE_ID`. 계정은 `PERSONAL`로 고정 | 새 개인 계정이면 `{pendingToken, expiresIn:900}`. 아니면 Session |
+| `POST /auth/apple/native` | `identityToken*`, `nonce*`. audience는 `APPLE_BUNDLE_ID`. 계정은 `PERSONAL`로 고정 | Session. 새 개인 계정은 번호 없이 바로 만든다(`created:true`) |
 | `POST /auth/exchange` | `code*`, `codeVerifier*` | Session. 제공사 이메일이 인증되지 않았으면 400 `EMAIL_NOT_VERIFIED`(GitHub은 `verified`인 기본 이메일만). 이메일이 다른 계정 종류로 이미 있으면 409 `EMAIL_TAKEN`(`details.accountType`) |
 | `POST /auth/email/signup` | `email*`, `accountType*`(`EMPLOYER`만. `PERSONAL`은 400), `displayName*`(1–80), `agreeTerms*`(true). 비밀번호는 받지 않는다 | 202 `{cooldownSeconds:60, expiresAt}`. 가입 대기 행을 만들고 "[Push] 이메일 인증 코드" 메일로 6자리 코드를 보낸다(10분, 5회). 같은 본문으로 다시 보내면 재발송이고 이전 코드는 닫힌다. 60초 안이면 429 `RATE_LIMITED`(`retryAfterSec` 남은 초). 무료 메일은 422 `FREE_MAIL_DOMAIN`, 이메일이 이미 있으면 409 `EMAIL_TAKEN`(`details.accountType`) |
 | `POST /auth/email/signup/code` | `email*`, `code*` 6자리 | 200 `{token}`(가입 토큰). 코드가 틀리면 400 `EMAIL_CODE_INVALID`(`attemptsLeft`), 만료 400 `EMAIL_CODE_EXPIRED`, 5회 초과 429 `RATE_LIMITED`(`reason` `TOO_MANY_ATTEMPTS`) |
@@ -191,7 +190,7 @@
 | `GET /auth/email/password-reset/{token}` | – | 200 `{email}`. 재설정 화면이 링크를 먼저 확인한다. 토큰은 쓰지 않는다. 모르거나 이미 쓴 토큰은 401 `UNAUTHENTICATED`, 만료는 410 `TOKEN_EXPIRED`(`details.email`) |
 | `POST /auth/email/password-reset/confirm` | `token*`, `password*` | 204. 그 사용자의 refresh token을 모두 폐기한다 |
 | `POST /auth/phone/send` | `phone*` E.164 `+[1-9]\d{7,14}` | 202 `{cooldownSeconds, expiresAt}`. 대기가 남으면 429 `RATE_LIMITED` `retryAfterSec`. SMS 설정이 없으면 503 `NOT_CONFIGURED`. `PHONE_SMS_MODE=log`는 development에서만 쓴다. 발송 업체는 미결이다 |
-| `POST /auth/phone/verify` | `phone*`, `code*` 6자리, `pendingToken`(소셜 연결일 때) | 200 Session과 `created`. 연결이면 `linked:true`와 `provider`. 코드가 틀리면 400 `PHONE_CODE_INVALID`. 만료는 해시보다 먼저 보고 400 `PHONE_CODE_EXPIRED`. 5회를 넘으면 429 `RATE_LIMITED`. 다른 계정에 연결된 번호는 409 `PHONE_TAKEN` "this login is already linked to another account". 이미 소셜 계정이 있는 번호는 그 계정으로 로그인하고(`created:false`) 아무것도 연결하지 않는다. 전화번호만으로 가입한 계정이면 대기 중인 소셜이 그 계정에 연결된다(`linked:true`) |
+| `POST /auth/phone/verify` | `phone*`, `code*` 6자리 | 200 Session과 `created`. 그 번호의 개인 계정으로 로그인하고(`created:false`), 없으면 번호만 있는 계정을 만든다(`created:true`). 소셜 로그인은 연결하지 않고, 예전 앱이 보내는 `pendingToken`은 무시한다. 코드가 틀리면 400 `PHONE_CODE_INVALID`. 만료는 해시보다 먼저 보고 400 `PHONE_CODE_EXPIRED`. 5회를 넘으면 429 `RATE_LIMITED`. 번호 로그인이 다른 계정에 연결돼 있으면 409 `PHONE_TAKEN` "this login is already linked to another account" |
 | `POST /auth/refresh` | `refreshToken*` | Session. refresh token을 새로 바꾼다. 폐기된 토큰을 다시 쓰면 그 사용자의 토큰을 전부 폐기한다 |
 | `POST /auth/logout` | `refreshToken*` | 204 |
 | `DELETE /me` 🔑 | – | 204. 기업 관리자에게 다른 멤버가 있으면 409 `ADMIN_TRANSFER_REQUIRED` "transfer admin before deleting the account". 관리자뿐이면 `companies.deletion_requested_at`을 찍고, 회사 Stripe 고객이 사용자와 다르면 그 구독을 해지한다. 해지 실패는 502 `PROVIDER_ERROR` "stripe subscription cancel failed"이고 시각을 되돌린다. 성공하면 `users.deletion_requested_at`을 찍고 토큰을 폐기한다. 다시 로그인하면 그 시각을 지운다. 30일이 지나면 삭제 작업이 사용자 행을 지운다. 유예 중에는 허브 프로필과 소셜 글이 목록·상세에서 빠진다. 개인 구독은 인앱 결제라 서버가 해지하지 않는다 |
@@ -766,7 +765,7 @@ Push Bot 표시 이름은 `Push Bot`이다. 회사 봇 한도(Push Bot은 제외
 | `GET /me/profile/changes/{id}` | – | 200 `{id, fields, undone, createdAt}`. 봇 실행이 바꾼 프로필 필드 목록. `PATCH /me/profile`에 UUID `Idempotency-Key`를 붙여 값이 바뀌면 이전 값을 저장하고 응답에 `changeId`를 더한다. 그 키가 id다. 404 |
 | `POST /me/profile/changes/{id}/undo` 🔑 | – | 200 Profile. 저장한 이전 값으로 한 번만 되돌린다. 다시 부르면 409 `CONFLICT`. 404 |
 | `GET /me/contact` | – | 200 `{phone, email, loginEmail}`. 기업이 지원자에게 연락할 번호와 메일. `loginEmail`은 인증된 로그인 메일이다. 개인 계정만(기업은 403 `FORBIDDEN`) |
-| `POST /me/contact/phone` 🔑 | `phone*`, `code*`(`POST /auth/phone/send`로 받은 6자리), `moveDocuments` | 200 `{phone}`. 코드 오류는 `POST /auth/phone/verify`와 같다. 다른 개인 계정의 번호면 코드를 열어 둔 채 409 `PHONE_TAKEN`(`details`: `{conflict, provider, canMoveDocuments:true}`). 같은 코드에 `moveDocuments:true`를 보내면 그 계정의 서류(최신 버전)와 파일을 복사하고 번호와 전화 로그인을 옮긴다. 응답에 `moved:{documents, files}`가 붙는다 |
+| `POST /me/contact/phone` 🔑 | `phone*`, `code*`(`POST /auth/phone/send`로 받은 6자리), `moveDocuments` | 200 `{phone}`. 코드 오류는 `POST /auth/phone/verify`와 같다. 다른 개인 계정의 번호면 코드를 열어 둔 채 409 `PHONE_TAKEN`(`details`: `{conflict, provider, canMoveDocuments}`). 같은 코드에 `moveDocuments:true`를 보내면 번호와 전화 로그인을 이 계정으로 옮기고, 응답에 `moved:{documents, files}`가 붙는다. `canMoveDocuments:true`는 그 계정이 번호로만 로그인하는 계정이라는 뜻이고, 그때만 서류(최신 버전)와 파일을 먼저 복사한다. `false`면 그 계정에 다른 로그인 수단이 있어 번호만 옮기고 `moved`는 `{documents:0, files:0}`이다 |
 | `POST /me/contact/email/send` 🔑 | `email*` | 인증된 로그인 메일과 같으면 바로 저장하고 200 `{email, verified:true}`. 아니면 202 `{cooldownSeconds, expiresAt}`이고 6자리 코드를 보낸다. 60초 안이면 429 `RATE_LIMITED`(`retryAfterSec`) |
 | `POST /me/contact/email` 🔑 | `email*`, `code*` | 200 `{email, verified:true}`. 400 `EMAIL_CODE_INVALID`(`attemptsLeft`), 400 `EMAIL_CODE_EXPIRED`, 429 `RATE_LIMITED`(`TOO_MANY_ATTEMPTS`) |
 | `GET /me/memories` | – | 200 `[{id, text, createdAt, updatedAt}]`. 봇이 기억한 문장. `updatedAt` 내림차순, 최대 200개. 페이지 없음 |

@@ -2,9 +2,9 @@
 
 - 버전: 2.0
 - 작성일: 2026-10-20
-- 개정 메모: 2026-11-13. 기준 develop은 README의 핀과 같다(push-be `dd505bb`, push-fe `866b3f6`).
+- 개정 메모: 2026-12-01. 결제(토스페이먼츠), 메일(Resend), 문자(Naver SENS)를 코드에 맞췄다. 인프라 맵을 연결했다. 이전: 2026-11-13, push-be `dd505bb`, push-fe `866b3f6`.
 - 상태: 기존 스택은 각 저장소의 설정 파일 기준이다. 모바일은 2026-10-18 npm 최신판 기준이다.
-- 관련 문서: [PRD.md](PRD.md), [api-spec.md](api-spec.md)
+- 관련 문서: [PRD.md](PRD.md), [api-spec.md](api-spec.md), [infra-map.json](infra-map.json)(노드와 연결)
 
 ## 1. 저장소
 
@@ -80,7 +80,7 @@ push-workspace           문서, 루트 Makefile, compose.yml, deploy/
 | 로고 | 마스코트 로고와 "Push." 워드마크로 확정 |
 
 ### 2.5 fo-web 🆕
-Vite, React 19, react-router, TanStack Query, `@push/design-system`을 쓴다. 본문 글꼴은 Noto Sans KR 토큰(`packages/design-system/src/tokens.ts`)이다. 데스크톱(5173)과 겹치지 않게 포트 5174를 쓰고, 에뮬레이터에서 접속할 수 있게 `host: true`로 띄운다. 앱 WebView 페이지와 개인·기업 웹을 함께 서빙한다. 웹 로그인은 개인 OAuth(Google · Apple · GitHub) · 휴대폰 번호와 기업 이메일 · Google을 직접 처리한다(WebView는 토큰 주입). 기업 결제는 Stripe Checkout으로 보낸다.
+Vite, React 19, react-router, TanStack Query, `@push/design-system`을 쓴다. 본문 글꼴은 Noto Sans KR 토큰(`packages/design-system/src/tokens.ts`)이다. 데스크톱(5173)과 겹치지 않게 포트 5174를 쓰고, 에뮬레이터에서 접속할 수 있게 `host: true`로 띄운다. 앱 WebView 페이지와 개인·기업 웹을 함께 서빙한다. 웹 로그인은 개인 OAuth(Google · Apple · GitHub) · 휴대폰 번호와 기업 이메일 · Google을 직접 처리한다(WebView는 토큰 주입). 기업 결제는 토스페이먼츠 결제창으로 연다(`VITE_TOSS_CLIENT_KEY`).
 
 ## 3. 백엔드
 
@@ -94,10 +94,10 @@ Vite, React 19, react-router, TanStack Query, `@push/design-system`을 쓴다. �
 | 문서 | ReportLab(PDF), zip+XML(DOCX), opendataloader-pdf / pypdf(텍스트 추출) |
 | RAG | pgvector top-k (evidence 청크) |
 | LLM | OpenRouter, OpenAI 호환, 역할별 모델 라우팅. AI는 항상 Push가 제공하는 모델로 돌린다. 플랜별 모델(DeepSeek · Sonnet · Opus · Fable 최신), 추론 강도 `LOW\|MEDIUM\|HIGH\|MAX`(플랜이 정한다), 웹 검색은 OpenRouter `:online`, DeepSeek는 제공사 라우팅으로 미국 호스팅만 |
-| 결제 | Stripe(fo-web 기업만. 개인 카드 결제는 없다) |
+| 결제 | 토스페이먼츠(fo-web 기업만, 원화). 플랜은 카드 빌링키 정기결제, 크레딧은 팩 일반결제다. 가격은 core-api `TOSS_PRICES`가 정한다. Stripe 기업 경로(`/billing/checkout`, `/billing/topup`)는 서버에 남아 있지만 fo-web은 쓰지 않는다. 개인 카드 결제는 없다 |
 | 인앱 결제 | App Store · Google Play 구독과 소모성 상품(개인 결제는 이것만). 서버 검증, App Store Server Notifications V2, Google Play RTDN. 클라이언트 라이브러리는 구현할 때 정한다 |
-| 메일 | 기업 이메일 인증 · 비밀번호 재설정 · 담당자 초대, 개인 회원 회사 인증 (Cloudflare Email Service) |
-| 문자(SMS) | 개인 휴대폰 번호 인증. 업체는 미결 |
+| 메일 | 기업 이메일 인증 · 비밀번호 재설정 · 담당자 초대, 개인 회원 회사 인증. core-api가 `RESEND_API_KEY`가 있으면 Resend로 보내고, 없으면 Cloudflare `EMAIL` 바인딩으로 보낸다(지금 wrangler에 바인딩은 없다) |
+| 문자(SMS) | 개인 휴대폰 번호 인증. Naver Cloud SENS(`SENS_*`). staging은 `PHONE_SMS_MODE=log`로 보내지 않고 로그만 남긴다 |
 | 사업자 확인 | 국세청 사업자등록정보 진위확인 및 상태조회 API(공공데이터포털) |
 | 테스트 | core·gateway: `node --test`, `tsc --noEmit`. ai: pytest |
 
@@ -117,6 +117,7 @@ Vite, React 19, react-router, TanStack Query, `@push/design-system`을 쓴다. �
 |---|---|
 | Edge | Cloudflare Workers: `push-be`(gateway), `push-be-core` |
 | VPS 🆕 | Hostinger KVM 2 (2 vCPU / 8GB), Docker, Traefik. AI 서비스와 Playwright를 여기서 돌린다. Dokploy 패널은 제거된 구성이다(`infra/vps/README.md`, `infra/vps/compose.yaml` 머리말) |
+| AI → Core | AI VPS는 Core API를 Gateway로만 부른다. `push-be-core`는 `workers_dev: false`라 공개 주소가 없으므로 `CORE_ORIGIN`은 Gateway 공개 URL이다. |
 | 로컬 | `push-be/infra/docker-compose.yml` (Postgres 5434, ai 8080). gateway와 core는 `wrangler dev`로 띄우고, 🆕 Neon HTTP 프록시가 필요하다. |
 | CI/CD | GitHub Actions. push-be 배포 순서: VPS 이미지 → Worker `push-be-core` → Worker `push-be`. 스키마는 수동 워크플로 **Migrate database**. push-fe는 typecheck, lint, test, build. |
 | 브랜치 | `develop` 기준 squash merge. 릴리스는 develop → main PR로 한다. |
