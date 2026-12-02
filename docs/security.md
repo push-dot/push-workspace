@@ -64,7 +64,7 @@
 - 스트리밍 `token` 이벤트는 원문 그대로 나간다. 저장본만 정리된다. 그래서 클라이언트도 막는다.
   - 앱과 웹은 봇 답변의 마크다운 이미지와 원격 이미지를 불러오지 않는다.
   - 링크는 주소를 보여 주거나 저장본으로 다시 그린다. 답변 글을 HTML로 렌더하지 않는다(`dangerouslySetInnerHTML`, `rehype-raw` 금지).
-- 데이터에서 온 URL을 열 때는 스킴을 검사한다. `window.open`이나 `Linking.openURL`에 `javascript:`, `push://`, `intent://`, `file://`을 넘기지 않는다. fo-web `shared/lib/bridge.ts`의 `send`는 http(s)만 받고, fo-mobile `openBrowser`는 http(s)만, `openUrl`은 http(s)와 `mailto:`만 받는다.
+- 데이터에서 온 URL을 열 때는 스킴을 검사한다. `window.open`이나 `Linking.openURL`에 `javascript:`, `push://`, `intent://`, `file://`을 넘기지 않는다. fo-web `shared/utils/bridge.ts`의 `send`는 http(s)만 받고, fo-mobile `openBrowser`는 http(s)만, `openUrl`은 http(s)와 `mailto:`만 받는다.
 - 다른 사용자가 넣은 외부 이미지 URL은 열람자의 IP를 드러낸다. 서버는 이미지 키만 저장하고 상대 경로(`/api/v1/uploads/images/…`)만 돌려준다. 클라이언트는 이미지를 `assetUrl`·`absoluteUrl`로만 그리고, API 오리진 밖 주소(`//host`, `user@host`, 다른 포트·스킴 포함)는 그리지 않는다. `<img src>`에 서버 값을 그대로 넣지 않는다(`asset-url.test.ts`가 검사한다).
 - 새 오픈 리다이렉트 경로를 만들 때 `returnTo`는 `/`로 시작하는 내부 경로만 받고, `//`, `://`, `\`, 제어문자(`\t` 등)를 거부한다(`shared/model/return-to.ts`).
 
@@ -116,7 +116,7 @@
 - 결함을 고치면 수정 전 `develop`에서 실패하고 수정 후 통과하는 행동 테스트를 함께 둔다. 구현이 아니라 공격자가 얻는 결과(요청이 나갔는지, 쓰기가 실행됐는지, 토큰이 갔는지)를 단언한다.
 - 프롬프트 인젝션 테스트는 지시를 그대로 따르는 가짜 모델을 쓴다. 실제 LLM을 부르지 않는다. 유료 호출이 없어야 CI에서 매번 돈다.
 - 테스트는 네트워크에 나가지 않는다. 수정이 빠진 코드에서 돌려도 마찬가지다. 공인 IP 리터럴을 쓰는 테스트는 수정이 없으면 실제 TCP 연결을 시도한다. 연결 함수(`asyncio.open_connection` 등)를 기록용 거부 함수로 바꿔 두고, 호출되지 않았다는 단언을 둔다.
-- 위치: push-be `services/ai/tests/security/`, core-api `test/*-pg.test.ts`(Postgres가 필요한 경쟁 조건과 제약), push-fe `packages/api-client/src/__tests__/path-injection.test.ts`, fo-web `src/app/security-headers.test.ts`와 `src/shared/lib/bridge-external.test.ts`, fo-mobile `src/shared/components/web-view-guard.test.ts`.
+- 위치: push-be `services/ai/tests/security/`, core-api `test/*-pg.test.ts`(Postgres가 필요한 경쟁 조건과 제약), push-fe `packages/api-client/src/__tests__/path-injection.test.ts`, fo-web `src/app/security-headers.test.ts`와 `src/shared/utils/bridge-external.test.ts`, fo-mobile `src/features/web-detail/__tests__/web-view-guard.test.ts`.
 - 원격 호스트에는 요청을 보내지 않는다. 스테이징과 운영을 대상으로 한 스캔이나 공격은 하지 않는다.
 
 ## 12. 새 기능을 열기 전에 묻는다
