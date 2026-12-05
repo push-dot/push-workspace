@@ -12,3 +12,5 @@ output/
 .omo/
 _workspace/
 graphify-out/
+.claude/settings.local.json
+.claude/launch.json
