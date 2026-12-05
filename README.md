@@ -8,9 +8,9 @@
 
 **Push**는 개인용 모바일 앱, 개인·기업 웹, 그리고 그 뒤의 API로 이루어진다. 모바일에서 공고를 보고 봇(Push Bot 하나와 회사마다 봇 하나, 웹에서는 에이전트라 부른다)과 대화를 이어 가고, 웹에서는 같은 계정의 공고·허브·소셜과 기업 채용 업무를 다룬다. 이력서 워크플로는 서버의 단계 게이트를 거치고, 근거 검색은 pgvector로 한다.
 
-이 저장소(`push-workspace`)는 제품 문서와 서브모듈 핀을 둔다. 앱 코드는 [push-fe](https://github.com/push-dot/push-fe), 웹·모바일 앱 저장소는 [fo-web](https://github.com/push-dot/fo-web)·[fo-mobile](https://github.com/push-dot/fo-mobile), API 코드는 [push-be](https://github.com/push-dot/push-be)에 있다. `.gitmodules`의 브랜치는 `develop`이다.
+이 저장소(`push-workspace`)는 제품 문서와 서브모듈 핀을 둔다. 앱 코드는 [push-fe](https://github.com/push-dot/push-fe), 웹·모바일 앱 저장소는 [fo-web](https://github.com/push-dot/fo-web)·[fo-mobile](https://github.com/push-dot/fo-mobile), API 코드는 [push-be](https://github.com/push-dot/push-be), iOS 앱 Push Bot은 [push-bot](https://github.com/push-dot/push-bot)에 있다. `.gitmodules`의 브랜치는 `develop`이다.
 
-이 저장소가 핀한 서브모듈 커밋은 push-be `285558b`, push-fe `7671c74`이다. push-fe는 앱 두 저장소(fo-mobile `cb0b21f`, fo-web `e071e34`)를 중첩 서브모듈로 핀한다. 앱 저장소 develop은 그 핀보다 앞설 수 있다. 이미 받은 클론은 `git submodule update --init --recursive`로 중첩 서브모듈까지 받는다. 동작의 기준은 각 서브모듈 develop이다.
+이 저장소가 핀한 서브모듈 커밋은 push-be `285558b`, push-fe `7671c74`, push-bot `ad674ba`이다. push-fe는 앱 두 저장소(fo-mobile `cb0b21f`, fo-web `e071e34`)를 중첩 서브모듈로 핀한다. 앱 저장소 develop은 그 핀보다 앞설 수 있다. 이미 받은 클론은 `git submodule update --init --recursive`로 중첩 서브모듈까지 받는다. 동작의 기준은 각 서브모듈 develop이다.
 
 ## 아키텍처
 
@@ -36,6 +36,7 @@ fo-mobile (Expo) ── WebView ──► fo-web (Vite)
 | --- | --- |
 | [push-fe](https://github.com/push-dot/push-fe) | pnpm 워크스페이스. `apps/fo-mobile`(Expo), `apps/fo-web`(Vite), `packages/api-client`, `packages/design-system`, `packages/shared`. 앱 소스는 [fo-mobile](https://github.com/push-dot/fo-mobile), [fo-web](https://github.com/push-dot/fo-web)에 있다. |
 | [push-be](https://github.com/push-dot/push-be) | npm 워크스페이스. gateway Worker `push-be`, core Worker `push-be-core`, Python 서비스 `services/ai`, OpenAPI `packages/contracts`, SQL `db/migrations`. |
+| [push-bot](https://github.com/push-dot/push-bot) | Push Bot iOS 앱(Expo Exact). 설치와 실행은 `push-bot/README.md`를 따른다. |
 | push-workspace | 서브모듈 핀, 제품 문서. `Makefile`은 서브모듈의 실행·테스트 명령을 묶고, `compose.yml`은 자체 호스팅 묶음이다. |
 
 ## 기술 스택
@@ -54,7 +55,7 @@ fo-mobile (Expo) ── WebView ──► fo-web (Vite)
 
 ## 이 저장소에서 하는 일
 
-- `push-fe`, `push-be`를 서브모듈로 고정한다.
+- `push-fe`, `push-be`, `push-bot`을 서브모듈로 고정한다.
 - `docs/`에 제품 설계 문서를 둔다. `PRD.md`, `feature-map.md`, `feature-spec.md`, `tech-stack.md`는 버전 2.0(작성 2026-10-20, 개정 메모 2026-11-13) 초안이고, `api-spec.md`는 버전 2.3(작성 2026-11-13)이다. 모바일 문서는 개인 에이전트를 봇이라 부르고, 웹과 기업 쪽 문서는 에이전트를 그대로 쓴다. 문서에는 코드에 아직 없는 항목이 `미확정`으로 남아 있다. 동작의 기준은 각 서브모듈 코드다.
 - `Makefile`, `compose.yml`, `deploy/Caddyfile`을 둔다.
 
@@ -70,6 +71,7 @@ git submodule update --init --recursive
 
 - 웹·모바일: `push-fe/README.md`
 - API·워커·배포: `push-be/README.md`
+- iOS 앱 Push Bot: `push-bot/README.md`
 
 ## 실행
 
@@ -139,7 +141,7 @@ push-workspace/
 │  ├─ security.md
 │  └─ tech-stack.md
 ├─ .github/workflows/policy.yml   develop PR의 브랜치·제목 검사, legal-check, contract-check
-├─ .gitmodules           push-fe, push-be (develop)
+├─ .gitmodules           push-fe, push-be, push-bot (develop)
 ├─ Makefile
 ├─ compose.yml
 └─ .env.example
@@ -149,6 +151,7 @@ push-workspace/
 
 - [push-be](https://github.com/push-dot/push-be) — API
 - [push-fe](https://github.com/push-dot/push-fe) — 웹·모바일 모노레포
+- [push-bot](https://github.com/push-dot/push-bot) — Push Bot iOS 앱
 - [fo-web](https://github.com/push-dot/fo-web) — 웹 앱
 - [fo-mobile](https://github.com/push-dot/fo-mobile) — 모바일 앱
 - [push-workspace](https://github.com/push-dot/push-workspace) — 이 저장소
